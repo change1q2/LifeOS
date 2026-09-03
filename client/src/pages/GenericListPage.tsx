@@ -38,23 +38,26 @@ export function GenericListPage({ module, categoryConfig }: GenericListPageProps
   const [editing, setEditing] = useState<any>(null);
   const [detailItem, setDetailItem] = useState<any>(null);
 
-  // Optional category tree
-  const catMgr = categoryConfig ? useCategoryManager(categoryConfig) : null;
+  // Category tree hook — 必须无条件调用以遵守 React Hooks 规则
+  // （从 /insights 切到 /social 时若 hook 数量变化会触发 React error #300）
+  const catMgr = useCategoryManager(categoryConfig);
+  // 当未提供 categoryConfig 时，catMgr 的所有方法都是 no-op，categories 为空
+  const catMgrEnabled = !!categoryConfig;
 
-  const filtered = catMgr ? catMgr!.getFilteredData(data) : data;
-  const catCounts = catMgr ? catMgr!.getCategoryCounts(data) : null;
+  const filtered = catMgrEnabled ? catMgr.getFilteredData(data) : data;
+  const catCounts = catMgrEnabled ? catMgr.getCategoryCounts(data) : null;
 
   // Dynamic fields: inject dynamicCategories for select fields
   const dynamicFields = config.fields.map(f => {
-    if (f.type === 'select' && f.dynamicCategories && catMgr) {
-      return { ...f, options: catMgr!.categories };
+    if (f.type === 'select' && f.dynamicCategories && catMgrEnabled) {
+      return { ...f, options: catMgr.categories };
     }
     return f;
   });
 
   const handleAdd = (cat?: string) => {
     setEditing(null);
-    if (cat && catMgr) catMgr!.selectCategory(cat);
+    if (cat && catMgrEnabled) catMgr.selectCategory(cat);
     setFormOpen(true);
   };
 
@@ -97,7 +100,7 @@ export function GenericListPage({ module, categoryConfig }: GenericListPageProps
       </div>
 
       {/* Category Tree (if configured) */}
-      {catMgr && (
+      {catMgrEnabled && catMgr.config && (
         <div className="mb-6">
           <div className="flex items-center justify-between mb-3">
             <h3 className="text-sm font-semibold text-foreground/70">{catMgr.config.sectionTitle}</h3>
