@@ -6,7 +6,7 @@ import { RatingInput } from './ui/Rating';
 import { Cascader } from './ui/Cascader';
 import { RichEditor } from './ui/RichEditor';
 import { cn } from '../lib/utils';
-import { Plus, X } from 'lucide-react';
+import { Plus, X, ChevronDown, ChevronRight } from 'lucide-react';
 import { getModuleCategories } from '../config/modules';
 import { getRegionsForCategory, getCategoryRangeHint } from '../data/regions';
 import type { FieldConfig, ContentBlock } from '../types';
@@ -21,11 +21,224 @@ interface EntryFormProps {
   accentColor?: string;
 }
 
+// KR 节点类型（含新字段）
+interface KRNode {
+  title: string;
+  type: '输入结果' | '输出结果' | '收获感悟';
+  done: boolean;
+  progress: number;
+  estimated_time: number;
+  actual_time: number;
+  actual_result: string;
+  children?: KRNode[];
+}
+
+// 默认 KR 节点
+function defaultKR(): KRNode {
+  return {
+    title: '',
+    type: '输出结果',
+    done: false,
+    progress: 0,
+    estimated_time: 0,
+    actual_time: 0,
+    actual_result: '',
+    children: [],
+  };
+}
+
+// 递归 KR 行组件
+function KRRoW({ kr, depth, onChange, onRemove }: {
+  kr: KRNode;
+  depth: number; // 0=KR, 1=child, 2=subChild
+  onChange: (newKR: KRNode) => void;
+  onRemove: () => void;
+}) {
+  const [collapsed, setCollapsed] = useState(false);
+  const hasChildren = Array.isArray(kr.children) && kr.children.length > 0;
+  const isLeaf = !hasChildren;
+  const isParent = hasChildren;
+
+  const updateField = (field: keyof KRNode, value: any) => onChange({ ...kr, [field]: value });
+
+  const updateChild = (idx: number, newChild: KRNode) => {
+    onChange({ ...kr, children: (kr.children || []).map((c, i) => i === idx ? newChild : c) });
+  };
+  const addChild = () => {
+    onChange({ ...kr, children: [...(kr.children || []), defaultKR()] });
+  };
+  const removeChild = (idx: number) => {
+    onChange({ ...kr, children: (kr.children || []).filter((_, i) => i !== idx) });
+  };
+
+  // 父节点聚合值
+  const aggProgress = hasChildren
+    ? Math.round((kr.children || []).reduce((s, c) => s + (Number(c.progress) || 0), 0) / (kr.children || []).length)
+    : Number(kr.progress) || 0;
+  const aggActualTime = hasChildren
+    ? (kr.children || []).reduce((s, c) => s + (Number(c.actual_time) || 0), 0)
+    : Number(kr.actual_time) || 0;
+  const aggEstimatedTime = hasChildren
+    ? (kr.children || []).reduce((s, c) => s + (Number(c.estimated_time) || 0), 0)
+    : Number(kr.estimated_time) || 0;
+
+  const isHarvest = kr.type === '收获感悟';
+  const sizeCls = depth === 0 ? '' : depth === 1 ? 'text-sm' : 'text-xs';
+  const iconSize = depth === 0 ? 'h-4 w-4' : depth === 1 ? 'h-4 w-4' : 'h-3 w-3';
+  const placeholder = depth === 0 ? '关键结果' : depth === 1 ? '子结果' : '子子结果';
+
+  return (
+    <div className={`border ${depth === 0 ? 'border-border' : 'border-border/50'} rounded-lg ${depth > 0 ? 'm-1' : ''} overflow-hidden`}>
+      {/* 头部行 */}
+      <div className={`flex items-center gap-2 p-2 ${depth === 0 ? 'bg-muted/30' : depth === 1 ? 'bg-muted/20' : 'bg-muted/10'}`}>
+        {hasChildren ? (
+          <button
+            type="button"
+            onClick={() => setCollapsed(c => !c)}
+            className="shrink-0 rounded hover:bg-muted-foreground/10 cursor-pointer text-muted-foreground p-0.5"
+            title={collapsed ? '展开子任务' : '折叠子任务'}
+          >
+            {collapsed ? <ChevronRight className={iconSize} /> : <ChevronDown className={iconSize} />}
+          </button>
+        ) : (
+          <span className={`${iconSize} shrink-0`} />
+        )}
+        {isLeaf && (
+          <input
+            type="checkbox"
+            checked={kr.done}
+            onChange={e => {
+              const newProgress = e.target.checked ? 100 : 0;
+              onChange({ ...kr, done: e.target.checked, progress: newProgress });
+            }}
+            className={`${iconSize} rounded border-border accent-emerald-500 shrink-0`}
+          />
+        )}
+        {!isLeaf && <span className={`${iconSize} shrink-0`} />}
+        <Input
+          value={kr.title}
+          onChange={e => updateField('title', e.target.value)}
+          placeholder={placeholder}
+          className={`flex-1 ${sizeCls}`}
+        />
+        <Select
+          value={kr.type}
+          onChange={e => updateField('type', e.target.value)}
+          className={`w-28 shrink-0 ${sizeCls}`}
+        >
+          <option value="输入结果">输入结果</option>
+          <option value="输出结果">输出结果</option>
+          <option value="收获感悟">收获感悟</option>
+        </Select>
+        {depth < 2 && (
+          <button type="button" onClick={addChild} className="text-muted-foreground hover:text-primary p-1 cursor-pointer" title="添加子结果">
+            <Plus className={iconSize} />
+          </button>
+        )}
+        <button type="button" onClick={onRemove} className="text-muted-foreground hover:text-destructive p-1 cursor-pointer">
+          <X className={iconSize} />
+        </button>
+      </div>
+
+      {/* 类型相关字段：全类型都有 有效时间 + 预计；收获感悟额外有 实际成果 */}
+      <div className="p-2 flex flex-wrap gap-2 items-center text-xs">
+        {/* 有效时间 — 全类型通用 */}
+        <label className="flex items-center gap-1">
+          <span className="text-muted-foreground">有效时间</span>
+          <Input
+            type="number"
+            step="0.1"
+            value={isParent ? aggActualTime : (kr.actual_time ?? 0)}
+            onChange={e => isLeaf && updateField('actual_time', Number(e.target.value))}
+            disabled={isParent}
+            className={`w-20 ${sizeCls} ${isParent ? 'opacity-60' : ''}`}
+            placeholder="小时"
+          />
+          <span className="text-muted-foreground">h</span>
+          {isParent && <span className="text-[10px] text-muted-foreground">(汇总)</span>}
+        </label>
+        {/* 预计时间 — 全类型通用 */}
+        <label className="flex items-center gap-1">
+          <span className="text-muted-foreground">预计</span>
+          <Input
+            type="number"
+            step="0.1"
+            value={isParent ? aggEstimatedTime : (kr.estimated_time ?? 0)}
+            onChange={e => isLeaf && updateField('estimated_time', Number(e.target.value))}
+            disabled={isParent}
+            className={`w-20 ${sizeCls} ${isParent ? 'opacity-60' : ''}`}
+            placeholder="小时"
+          />
+          <span className="text-muted-foreground">h</span>
+          {isParent && <span className="text-[10px] text-muted-foreground">(汇总)</span>}
+        </label>
+        {/* 收获感悟额外字段：实际成果 */}
+        {isHarvest && (
+          <label className="flex items-center gap-1 flex-1 min-w-[200px]">
+            <span className="text-muted-foreground">实际成果</span>
+            <Input
+              value={kr.actual_result ?? ''}
+              onChange={e => isLeaf && updateField('actual_result', e.target.value)}
+              placeholder="实际成果/感悟"
+              className={`flex-1 ${sizeCls} ${isParent ? 'opacity-60' : ''}`}
+              disabled={isParent}
+            />
+          </label>
+        )}
+      </div>
+
+      {/* 进度条 */}
+      <div className="px-2 pb-2">
+        <div className="flex items-center gap-2">
+          <input
+            type="range"
+            min="0"
+            max="100"
+            value={isParent ? aggProgress : (kr.progress ?? 0)}
+            onChange={e => isLeaf && updateField('progress', Number(e.target.value))}
+            disabled={isParent}
+            className="flex-1 h-2 rounded-full appearance-none cursor-pointer accent-emerald-500"
+            style={{
+              background: `linear-gradient(to right, #10B981 ${isParent ? aggProgress : (kr.progress ?? 0)}%, #e5e7eb ${isParent ? aggProgress : (kr.progress ?? 0)}%)`,
+              opacity: isParent ? 0.6 : 1,
+            }}
+          />
+          <span className={`font-bold ${sizeCls}`} style={{ color: '#10B981' }}>
+            {isParent ? aggProgress : (kr.progress ?? 0)}%
+            {isParent && <span className="text-[10px] text-muted-foreground font-normal ml-1">(汇总)</span>}
+          </span>
+        </div>
+      </div>
+
+      {/* 子节点递归：支持折叠 */}
+      {hasChildren && !collapsed && (
+        <div className="ml-6 border-l-2 border-border/30">
+          {kr.children!.map((child, ci) => (
+            <KRRoW
+              key={ci}
+              kr={child}
+              depth={depth + 1}
+              onChange={newChild => updateChild(ci, newChild)}
+              onRemove={() => removeChild(ci)}
+            />
+          ))}
+        </div>
+      )}
+      {/* 折叠时显示子任务数量提示 */}
+      {hasChildren && collapsed && (
+        <div className="px-2 pb-1 text-[11px] text-muted-foreground">
+          ▸ 已折叠 {kr.children!.length} 个子任务 — 点击左侧图标展开
+        </div>
+      )}
+    </div>
+  );
+}
+
 export function EntryForm({ open, onClose, onSave, title, fields, initialData, accentColor = '#6366F1' }: EntryFormProps) {
   const [formData, setFormData] = useState<any>({});
   const [tags, setTags] = useState<string[]>([]);
   const [tagInput, setTagInput] = useState('');
-  const [keyResults, setKeyResults] = useState<{ title: string; done: boolean; children?: { title: string; done: boolean; children?: { title: string; done: boolean }[] }[] }[]>([]);
+  const [keyResults, setKeyResults] = useState<KRNode[]>([]);
 
   // 字段级错误信息:{ [fieldKey]: '提示文案' }
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -49,6 +262,18 @@ export function EntryForm({ open, onClose, onSave, title, fields, initialData, a
     return map;
   }, [formData, fields]);
 
+  // 将任意 KR 对象归一化为 KRNode（填充新字段默认值）
+  const normalizeKR = (kr: any): KRNode => ({
+    title: kr?.title ?? '',
+    type: (kr?.type === '输入结果' || kr?.type === '输出结果' || kr?.type === '收获感悟') ? kr.type : '输出结果',
+    done: !!kr?.done,
+    progress: typeof kr?.progress === 'number' ? kr.progress : (kr?.done ? 100 : 0),
+    estimated_time: typeof kr?.estimated_time === 'number' ? kr.estimated_time : 0,
+    actual_time: typeof kr?.actual_time === 'number' ? kr.actual_time : 0,
+    actual_result: kr?.actual_result ?? '',
+    children: Array.isArray(kr?.children) ? kr.children.map(normalizeKR) : [],
+  });
+
   useEffect(() => {
     if (open) {
       const data: any = {};
@@ -56,7 +281,9 @@ export function EntryForm({ open, onClose, onSave, title, fields, initialData, a
         if (f.type === 'tags') {
           setTags(initialData?.[f.key] || []);
         } else if (f.type === 'keyresults') {
-          setKeyResults(initialData?.[f.key] || []);
+          // 兼容 key_results(服务端) 与 keyResults(客户端) 两种键
+          const raw = initialData?.[f.key] ?? initialData?.key_results ?? [];
+          setKeyResults(Array.isArray(raw) ? raw.map(normalizeKR) : []);
         } else {
           data[f.key] = initialData?.[f.key] ?? (f.type === 'date' ? new Date().toISOString().split('T')[0] : '');
         }
@@ -99,82 +326,15 @@ export function EntryForm({ open, onClose, onSave, title, fields, initialData, a
   };
 
   const addKR = () => {
-    setKeyResults(prev => [...prev, { title: '', done: false }]);
+    setKeyResults(prev => [...prev, defaultKR()]);
   };
 
-  const updateKR = (idx: number, field: 'title' | 'done', value: any) => {
-    setKeyResults(prev => prev.map((kr, i) => i === idx ? { ...kr, [field]: value } : kr));
+  const updateKR = (idx: number, newKR: KRNode) => {
+    setKeyResults(prev => prev.map((kr, i) => i === idx ? newKR : kr));
   };
 
   const removeKR = (idx: number) => {
     setKeyResults(prev => prev.filter((_, i) => i !== idx));
-  };
-
-  const addKRChild = (idx: number) => {
-    setKeyResults(prev => prev.map((kr, i) =>
-      i === idx ? { ...kr, children: [...(kr.children || []), { title: '', done: false, children: [] }] } : kr
-    ));
-  };
-
-  const updateKRChild = (krIdx: number, childIdx: number, field: 'title' | 'done', value: any) => {
-    setKeyResults(prev => prev.map((kr, i) =>
-      i === krIdx ? {
-        ...kr,
-        children: kr.children?.map((child, ci) =>
-          ci === childIdx ? { ...child, [field]: value } : child
-        )
-      } : kr
-    ));
-  };
-
-  const removeKRChild = (krIdx: number, childIdx: number) => {
-    setKeyResults(prev => prev.map((kr, i) =>
-      i === krIdx ? {
-        ...kr,
-        children: kr.children?.filter((_, ci) => ci !== childIdx)
-      } : kr
-    ));
-  };
-
-  const addKRChildChild = (krIdx: number, childIdx: number) => {
-    setKeyResults(prev => prev.map((kr, i) =>
-      i === krIdx ? {
-        ...kr,
-        children: kr.children?.map((child, ci) =>
-          ci === childIdx ? { ...child, children: [...(child.children || []), { title: '', done: false }] } : child
-        )
-      } : kr
-    ));
-  };
-
-  const updateKRChildChild = (krIdx: number, childIdx: number, subChildIdx: number, field: 'title' | 'done', value: any) => {
-    setKeyResults(prev => prev.map((kr, i) =>
-      i === krIdx ? {
-        ...kr,
-        children: kr.children?.map((child, ci) =>
-          ci === childIdx ? {
-            ...child,
-            children: child.children?.map((subChild, sci) =>
-              sci === subChildIdx ? { ...subChild, [field]: value } : subChild
-            )
-          } : child
-        )
-      } : kr
-    ));
-  };
-
-  const removeKRChildChild = (krIdx: number, childIdx: number, subChildIdx: number) => {
-    setKeyResults(prev => prev.map((kr, i) =>
-      i === krIdx ? {
-        ...kr,
-        children: kr.children?.map((child, ci) =>
-          ci === childIdx ? {
-            ...child,
-            children: child.children?.filter((_, sci) => sci !== subChildIdx)
-          } : child
-        )
-      } : kr
-    ));
   };
 
   const handleSave = () => {
@@ -425,83 +585,29 @@ export function EntryForm({ open, onClose, onSave, title, fields, initialData, a
             {f.type === 'keyresults' && (
               <div className="space-y-2">
                 {keyResults.map((kr, i) => (
-                  <div key={i} className="border border-border rounded-lg overflow-hidden">
-                    <div className="flex items-center gap-2 p-2 bg-muted/30">
-                      <input
-                        type="checkbox"
-                        checked={kr.done}
-                        onChange={e => updateKR(i, 'done', e.target.checked)}
-                        className="h-4 w-4 rounded border-border accent-emerald-500"
-                      />
-                      <Input
-                        value={kr.title}
-                        onChange={e => updateKR(i, 'title', e.target.value)}
-                        placeholder="关键结果"
-                        className="flex-1"
-                      />
-                      <button onClick={() => addKRChild(i)} className="text-muted-foreground hover:text-primary p-1 cursor-pointer" title="添加子结果">
-                        <Plus className="h-4 w-4" />
-                      </button>
-                      <button onClick={() => removeKR(i)} className="text-muted-foreground hover:text-destructive p-1 cursor-pointer">
-                        <X className="h-4 w-4" />
-                      </button>
-                    </div>
-                    {kr.children && kr.children.length > 0 && (
-                      <div className="ml-6 border-l-2 border-border/30">
-                        {kr.children.map((child, ci) => (
-                          <div key={ci} className="border border-border/50 rounded-lg overflow-hidden m-1">
-                            <div className="flex items-center gap-2 p-2 bg-muted/20">
-                              <input
-                                type="checkbox"
-                                checked={child.done}
-                                onChange={e => updateKRChild(i, ci, 'done', e.target.checked)}
-                                className="h-4 w-4 rounded border-border accent-emerald-500"
-                              />
-                              <Input
-                                value={child.title}
-                                onChange={e => updateKRChild(i, ci, 'title', e.target.value)}
-                                placeholder="子结果"
-                                className="flex-1 text-sm"
-                              />
-                              <button onClick={() => addKRChildChild(i, ci)} className="text-muted-foreground hover:text-primary p-1 cursor-pointer" title="添加子子结果">
-                                <Plus className="h-3 w-3" />
-                              </button>
-                              <button onClick={() => removeKRChild(i, ci)} className="text-muted-foreground hover:text-destructive p-1 cursor-pointer">
-                                <X className="h-3 w-3" />
-                              </button>
-                            </div>
-                            {child.children && child.children.length > 0 && (
-                              <div className="ml-6 border-l-2 border-border/20">
-                                {child.children.map((subChild, sci) => (
-                                  <div key={sci} className="flex items-center gap-2 p-2 bg-muted/10 m-1">
-                                    <input
-                                      type="checkbox"
-                                      checked={subChild.done}
-                                      onChange={e => updateKRChildChild(i, ci, sci, 'done', e.target.checked)}
-                                      className="h-3 w-3 rounded border-border accent-emerald-500"
-                                    />
-                                    <Input
-                                      value={subChild.title}
-                                      onChange={e => updateKRChildChild(i, ci, sci, 'title', e.target.value)}
-                                      placeholder="子子结果"
-                                      className="flex-1 text-xs"
-                                    />
-                                    <button onClick={() => removeKRChildChild(i, ci, sci)} className="text-muted-foreground hover:text-destructive p-1 cursor-pointer">
-                                      <X className="h-3 w-3" />
-                                    </button>
-                                  </div>
-                                ))}
-                              </div>
-                            )}
-                          </div>
-                        ))}
-                      </div>
-                    )}
-                  </div>
+                  <KRRoW
+                    key={i}
+                    kr={kr}
+                    depth={0}
+                    onChange={newKR => updateKR(i, newKR)}
+                    onRemove={() => removeKR(i)}
+                  />
                 ))}
                 <Button variant="outline" size="sm" onClick={addKR}>
                   <Plus className="h-3 w-3" /> 添加关键结果
                 </Button>
+              </div>
+            )}
+
+            {f.type === 'image' && (
+              <div className="space-y-2">
+                {formData[f.key] && <img src={formData[f.key]} alt="预览" className="max-h-40 rounded-md border border-border" />}
+                <Input type="file" accept="image/*" onChange={async e => {
+                  const file = e.target.files?.[0]; if (!file) return;
+                  try { const { compressImage } = await import('../lib/images'); const b64 = await compressImage(file); setField(f.key, b64); } catch { setField(f.key, ''); }
+                }} />
+                <Input value={formData[f.key]?.startsWith('data:') ? '' : (formData[f.key] || '')} onChange={e => setField(f.key, e.target.value)} placeholder="或粘贴图片链接 https://..." />
+                {formData[f.key] && <button type="button" onClick={() => setField(f.key, '')} className="text-xs text-destructive">移除图片</button>}
               </div>
             )}
             {errors[f.key] && (

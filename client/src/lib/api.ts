@@ -338,10 +338,17 @@ export const api = {
     );
   },
 
-  toggleKR: async (id: number, krIndex: number): Promise<any> => {
+  toggleKR: async (id: number, krIndex: number, childIndex?: number, subChildIndex?: number): Promise<any> => {
     return withFallback(
-      () => request(`/goals/${id}/toggle-kr`, { method: 'PATCH', body: JSON.stringify({ krIndex }) }),
-      () => storageApi.toggleKR(id, krIndex)
+      () => request(`/goals/${id}/toggle-kr`, { method: 'PATCH', body: JSON.stringify({ krIndex, childIndex, subChildIndex }) }),
+      () => storageApi.toggleKR(id, krIndex, childIndex, subChildIndex)
+    );
+  },
+
+  updateKR: async (id: number, krIndex: number, patch: any, childIndex?: number, subChildIndex?: number): Promise<any> => {
+    return withFallback(
+      () => request(`/goals/${id}/krs/${krIndex}`, { method: 'PATCH', body: JSON.stringify({ krIndex, childIndex, subChildIndex, patch }) }),
+      () => storageApi.updateKR(id, krIndex, patch, childIndex, subChildIndex)
     );
   },
 

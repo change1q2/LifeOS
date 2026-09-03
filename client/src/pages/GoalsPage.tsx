@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { Plus, Trash2, Check, Edit3, GripVertical, Eye, Target, Clock, FileText } from 'lucide-react';
+import { Plus, Trash2, Check, Edit3, GripVertical, Eye, Target, Clock, FileText, ChevronDown, ChevronRight } from 'lucide-react';
 import { api } from '../lib/api';
 import { useToast } from '../lib/hooks';
 import { EntryForm } from '../components/EntryForm';
@@ -13,9 +13,218 @@ import { CategoryIcon } from '../components/CategoryIcon';
 import { MODULES } from '../config/modules';
 import { formatDateFull, badgeColor } from '../lib/utils';
 import { useCategoryManager } from '../lib/useCategoryManager';
+import { normalizeKeyResult } from '@shared/schemas';
 import type { Goal } from '../types';
 
 const config = MODULES.goals;
+
+// ===== KR 进度/完成/有效时间 聚合工具 =====
+const krProgress = (kr: any): number => {
+  const k = normalizeKeyResult(kr) as any;
+  if (k.children && k.children.length) {
+    return Math.round(k.children.reduce((s: number, c: any) => s + krProgress(c), 0) / k.children.length);
+  }
+  return Number(k.progress) || 0;
+};
+
+const krDone = (kr: any): boolean => {
+  const k = normalizeKeyResult(kr) as any;
+  if (k.children && k.children.length) {
+    return k.children.every((c: any) => krDone(c));
+  }
+  return Number(k.progress) === 100;
+};
+
+const krActualTime = (kr: any): number => {
+  const k = normalizeKeyResult(kr) as any;
+  if (k.children && k.children.length) {
+    return k.children.reduce((s: number, c: any) => s + krActualTime(c), 0);
+  }
+  return Number(k.actual_time) || 0;
+};
+
+const krEstimatedTime = (kr: any): number => {
+  const k = normalizeKeyResult(kr) as any;
+  if (k.children && k.children.length) {
+    return k.children.reduce((s: number, c: any) => s + krEstimatedTime(c), 0);
+  }
+  return Number(k.estimated_time) || 0;
+};
+
+// 目标整体进度：顶层 KR 的 krProgress 平均值
+const goalPct = (krs: any[]): number => {
+  if (!Array.isArray(krs) || krs.length === 0) return 0;
+  return Math.round(krs.reduce((s, kr) => s + krProgress(kr), 0) / krs.length);
+};
+
+// 目标整体有效时间：汇总所有顶层 KR 的 krActualTime
+const goalActualTime = (krs: any[]): number => {
+  if (!Array.isArray(krs)) return 0;
+  return krs.reduce((s, kr) => s + krActualTime(kr), 0);
+};
+
+// 目标整体预计时间：汇总所有顶层 KR 的 krEstimatedTime
+const goalEstimatedTime = (krs: any[]): number => {
+  if (!Array.isArray(krs)) return 0;
+  return krs.reduce((s, kr) => s + krEstimatedTime(kr), 0);
+};
+
+// 递归 KR 树渲染（详情/卡片通用）
+function KRTreeItem({ kr, onToggle, onUpdateKR, path, accentColor }: {
+  kr: any;
+  onToggle: (krIndex: number, childIndex?: number, subChildIndex?: number) => void;
+  onUpdateKR: (path: number[], patch: { progress?: number; actual_time?: number; estimated_time?: number; actual_result?: string }) => void;
+  path: number[];
+  accentColor: string;
+}) {
+  const [collapsed, setCollapsed] = useState(false);
+  const hasChildren = Array.isArray(kr.children) && kr.children.length > 0;
+  const isLeaf = !hasChildren;
+  const done = krDone(kr);
+  const progress = krProgress(kr);
+  const actualTime = krActualTime(kr);
+  const estimatedTime = krEstimatedTime(kr);
+  const type = (kr.type === '输入结果' || kr.type === '输出结果' || kr.type === '收获感悟') ? kr.type : '输出结果';
+
+  // 叶子 KR 的原始值（父级聚合不影响输入框）
+  const leafProgress = Number(kr.progress) || 0;
+  const leafActualTime = Number(kr.actual_time) || 0;
+  const leafEstimatedTime = Number(kr.estimated_time) || 0;
+
+  return (
+    <div>
+      <div className="flex items-start gap-2 text-sm">
+        {hasChildren ? (
+          <button
+            onClick={() => setCollapsed(c => !c)}
+            className="flex h-4 w-4 mt-0.5 shrink-0 items-center justify-center rounded hover:bg-muted cursor-pointer text-muted-foreground"
+            title={collapsed ? '展开' : '折叠'}
+          >
+            {collapsed ? <ChevronRight className="h-3 w-3" /> : <ChevronDown className="h-3 w-3" />}
+          </button>
+        ) : (
+          <span className="h-4 w-4 mt-0.5 shrink-0" />
+        )}
+        {isLeaf ? (
+          <button
+            onClick={() => onToggle(path[0], path[1], path[2])}
+            className={`flex h-4 w-4 mt-0.5 shrink-0 items-center justify-center rounded border-2 transition-all cursor-pointer ${
+              done ? 'border-emerald-500 bg-emerald-500 text-white' : 'border-muted-foreground/30'}`}
+          >
+            {done && <Check className="h-2.5 w-2.5" />}
+          </button>
+        ) : (
+          <span className="h-4 w-4 mt-0.5 shrink-0" />
+        )}
+        <div className="flex-1 min-w-0">
+          <div className="flex items-center gap-2 flex-wrap">
+            <span className={done ? 'line-through text-muted-foreground' : 'text-foreground/70'}>{kr.title}</span>
+            <span className="inline-block rounded-full px-1.5 py-0 text-[10px] font-medium border border-border/60 text-muted-foreground">{type}</span>
+          </div>
+          {/* 时间信息行：全类型都显示 有效时间 + 预计；收获感悟附加实际成果 */}
+          <div className="text-[11px] text-muted-foreground mt-0.5 flex flex-wrap items-center gap-x-2">
+            {/* 有效时间 — 全类型通用 */}
+            <span className="inline-flex items-center gap-1">
+              <span>有效时间：</span>
+              {isLeaf ? (
+                <>
+                  <Input
+                    type="number"
+                    min={0}
+                    step={0.5}
+                    value={leafActualTime}
+                    onChange={e => onUpdateKR(path, { actual_time: Number(e.target.value) || 0 })}
+                    className="w-[80px] h-6 py-0 text-[11px] px-1"
+                  />
+                  <span>h</span>
+                </>
+              ) : (
+                <span>{actualTime}h<span className="text-[10px] opacity-80 ml-0.5">（汇总）</span></span>
+              )}
+            </span>
+            {/* 预计时间 — 全类型通用 */}
+            <span className="inline-flex items-center gap-1">
+              <span>预计：</span>
+              {isLeaf ? (
+                <>
+                  <Input
+                    type="number"
+                    min={0}
+                    step={0.5}
+                    value={leafEstimatedTime}
+                    onChange={e => onUpdateKR(path, { estimated_time: Number(e.target.value) || 0 })}
+                    className="w-[80px] h-6 py-0 text-[11px] px-1"
+                  />
+                  <span>h</span>
+                </>
+              ) : (
+                <span>{estimatedTime}h<span className="text-[10px] opacity-80 ml-0.5">（汇总）</span></span>
+              )}
+            </span>
+            {/* 收获感悟：额外显示实际成果 */}
+            {type === '收获感悟' && (
+              <span className="inline-flex items-center gap-1">
+                <span>实际成果：</span>
+                {isLeaf ? (
+                  <Input
+                    value={kr.actual_result || ''}
+                    onChange={e => onUpdateKR(path, { actual_result: e.target.value })}
+                    placeholder="实际成果/感悟"
+                    className="w-[140px] h-6 py-0 text-[11px] px-1"
+                  />
+                ) : (
+                  <span className="truncate max-w-[200px]" title={kr.actual_result || ''}>
+                    {kr.actual_result || '—'}
+                  </span>
+                )}
+              </span>
+            )}
+          </div>
+          {/* 进度条：叶子百分比可编辑，父级只读 */}
+          <div className="flex items-center gap-2 mt-1">
+            <div className="h-1.5 flex-1 rounded-full bg-muted overflow-hidden">
+              <div className="h-full rounded-full transition-all" style={{ width: `${progress}%`, backgroundColor: accentColor }} />
+            </div>
+            {isLeaf ? (
+              <Input
+                type="number"
+                min={0}
+                max={100}
+                value={leafProgress}
+                onChange={e => {
+                  let v = Number(e.target.value);
+                  if (isNaN(v)) v = 0;
+                  if (v < 0) v = 0;
+                  if (v > 100) v = 100;
+                  onUpdateKR(path, { progress: v });
+                }}
+                className="w-[64px] h-6 py-0 text-[11px] px-1 text-right font-bold"
+                style={{ color: accentColor }}
+              />
+            ) : (
+              <span className="text-[11px] font-bold whitespace-nowrap" style={{ color: accentColor }}>{progress}%<span className="text-[10px] font-normal opacity-80 ml-0.5">（汇总）</span></span>
+            )}
+          </div>
+        </div>
+      </div>
+      {/* 子节点：支持折叠 */}
+      {hasChildren && !collapsed && path.length < 3 && (
+        <div className="ml-6 border-l-2 border-border/30 pl-3 mt-1 space-y-1">
+          {kr.children.map((child: any, ci: number) => (
+            <KRTreeItem
+              key={ci}
+              kr={child}
+              onToggle={onToggle}
+              onUpdateKR={onUpdateKR}
+              path={[...path, ci]}
+              accentColor={accentColor}
+            />
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
 
 export function GoalsPage() {
   const { show, ToastEl } = useToast();
@@ -45,8 +254,14 @@ export function GoalsPage() {
 
   useEffect(() => { refresh(); }, []);
 
-  const filtered = catMgr.getFilteredData(goals);
-  const catCounts = catMgr.getCategoryCounts(goals);
+  // 只保留未完成的 goal（进度 < 100% 或无 KR），已完成的已同步到关联模块和成就墙
+  const activeGoals = goals.filter(g => {
+    const krs = (g.key_results as any[]) || [];
+    if (krs.length === 0) return true; // 还没加 KR 也算进行中
+    return goalPct(krs) < 100;
+  });
+  const filtered = catMgr.getFilteredData(activeGoals);
+  const catCounts = catMgr.getCategoryCounts(activeGoals);
 
   const dynamicFields = config.fields.map(f => {
     if (f.key === 'category' && f.dynamicCategories) {
@@ -61,25 +276,8 @@ export function GoalsPage() {
     setFormOpen(true);
   };
 
-  const countKeyResults = (krs: any[]): { total: number; done: number } => {
-    let total = 0;
-    let done = 0;
-    krs.forEach(kr => {
-      if (kr.children && kr.children.length > 0) {
-        const childStats = countKeyResults(kr.children);
-        total += childStats.total;
-        done += childStats.done;
-      } else {
-        total++;
-        if (kr.done) done++;
-      }
-    });
-    return { total, done };
-  };
-
   const createLinkedTask = async (module: string, category: string, goal: Goal): Promise<any | null> => {
-    const { total, done } = countKeyResults(goal.key_results || []);
-    const progress = total ? Math.round(done / total * 100) : 0;
+    const progress = goalPct(goal.key_results || []);
 
     const moduleMap: Record<string, string> = {
       '学习成长': 'learning',
@@ -87,7 +285,6 @@ export function GoalsPage() {
       '心情心态': 'mood',
       '健康习惯': 'health',
       '财务管理': 'finance',
-      '社交人脉': 'social',
       '收获感悟': 'insights',
     };
 
@@ -149,13 +346,6 @@ export function GoalsPage() {
         note: goal.note || '',
         date: today,
       },
-      social: {
-        name: goal.title,
-        relationship: '目标关联',
-        category,
-        last_contact: today,
-        notes: goal.note || '',
-      },
       insights: {
         title: goal.title,
         category,
@@ -175,7 +365,6 @@ export function GoalsPage() {
       '心情心态': 'mood',
       '健康习惯': 'health',
       '财务管理': 'finance',
-      '社交人脉': 'social',
       '收获感悟': 'insights',
     };
 
@@ -235,14 +424,35 @@ export function GoalsPage() {
 
   const toggleKR = async (goalId: number, krIndex: number, childIndex?: number, subChildIndex?: number) => {
     await api.toggleKR(goalId, krIndex, childIndex, subChildIndex);
-    refresh();
-
+    // 只刷新一次：用本次拉取的 data 同步 setGoals 与 linked task 进度
     try {
-      const goals = await api.list<Goal>('goals');
-      const goal = goals.find(g => g.id === goalId);
+      const data = await api.list<Goal>('goals');
+      setGoals(data);
+      const goal = data.find(g => g.id === goalId);
       if (goal && goal.linked_module && goal.linked_id) {
-        const { total, done } = countKeyResults(goal.key_results || []);
-        const progress = total ? Math.round(done / total * 100) : 0;
+        const progress = goalPct(goal.key_results || []);
+        await syncLinkedTaskProgress(goal.linked_module, goal.linked_id, progress);
+      }
+    } catch (e) {
+      console.error('Failed to sync linked task progress:', e);
+    }
+  };
+
+  // 通用更新 KR 字段（progress / actual_time / estimated_time）
+  const updateKRField = async (goalId: number, path: number[], patch: { progress?: number; actual_time?: number; estimated_time?: number }) => {
+    const [krIndex, childIndex, subChildIndex] = path;
+    try {
+      await api.updateKR(goalId, krIndex, patch, childIndex, subChildIndex);
+    } catch (e) {
+      console.error('updateKR failed:', e);
+    }
+    // 刷新并同步关联任务进度
+    try {
+      const data = await api.list<Goal>('goals');
+      setGoals(data);
+      const goal = data.find(g => g.id === goalId);
+      if (goal && goal.linked_module && goal.linked_id) {
+        const progress = goalPct(goal.key_results || []);
         await syncLinkedTaskProgress(goal.linked_module, goal.linked_id, progress);
       }
     } catch (e) {
@@ -339,9 +549,17 @@ export function GoalsPage() {
         <Card className="py-20 text-center">
           <Target className="w-16 h-16 mb-3 opacity-50" style={{ color: config.color }} />
           <h3 className="text-base font-semibold text-foreground/80">
-            {catMgr.selectedCategory ? `"${catMgr.selectedCategory}" 还没有目标` : '还没有目标'}
+            {catMgr.selectedCategory
+              ? `"${catMgr.selectedCategory}" 还没有进行中的目标`
+              : (goals.length > 0 ? '🎉 所有目标都完成啦！' : '还没有目标')}
           </h3>
-          <p className="text-sm text-muted-foreground mt-1">设定一个目标，把它拆解为可执行的关键结果吧！</p>
+          <p className="text-sm text-muted-foreground mt-1">
+            {catMgr.selectedCategory
+              ? '这个分类下暂时没有需要推进的目标'
+              : (goals.length > 0
+                  ? '已完成的目标已同步到对应的模块和成就墙中'
+                  : '设定一个目标，把它拆解为可执行的关键结果吧！')}
+          </p>
           {catMgr.selectedCategory && (
             <Button variant="outline" size="sm" className="mt-3" onClick={() => handleAdd(catMgr.selectedCategory!)}>
               <Plus className="h-3 w-3" /> 在"{catMgr.selectedCategory}"添加
@@ -351,8 +569,9 @@ export function GoalsPage() {
       ) : (
         <div className="space-y-3.5">
           {filtered.map(g => {
-            const { total, done } = countKeyResults(g.key_results as any[] || []);
-            const pct = total ? Math.round(done / total * 100) : 0;
+            const pct = goalPct(g.key_results as any[] || []);
+            const actualH = goalActualTime(g.key_results as any[] || []);
+            const estH = goalEstimatedTime(g.key_results as any[] || []);
             return (
               <Card key={g.id} className="border-l-4 p-5 group relative overflow-hidden hover:shadow-md transition-all hover:-translate-y-0.5 cursor-pointer" style={{ borderLeftColor: config.color }}>
                 <div className="flex items-start justify-between">
@@ -391,50 +610,22 @@ export function GoalsPage() {
                 <div className="mt-3 h-2 overflow-hidden rounded-full bg-muted">
                   <div className="h-full rounded-full transition-all duration-500" style={{ width: `${pct}%`, backgroundColor: config.color }} />
                 </div>
-                <div className="mt-1.5 text-xs font-bold text-muted-foreground">完成进度：{done}/{total}（{pct}%）</div>
+                <div className="mt-1.5 text-xs font-bold text-muted-foreground flex items-center gap-2">
+                  <span>进度：{pct}%</span>
+                  <span className="font-normal opacity-80">· 有效时间：{actualH}h</span>
+                  <span className="font-normal opacity-80">· 预计：{estH}h</span>
+                </div>
                 {(g.key_results as any[])?.length > 0 && (
-                  <div className="mt-3 space-y-1">
+                  <div className="mt-3 space-y-1.5">
                     {(g.key_results as any[]).map((kr: any, i: number) => (
-                      <div key={i}>
-                        <div className="flex items-center gap-2 text-sm">
-                          <button onClick={() => toggleKR(g.id, i)}
-                            className={`flex h-4 w-4 items-center justify-center rounded border-2 transition-all cursor-pointer ${
-                              kr.done ? 'border-emerald-500 bg-emerald-500 text-white' : 'border-muted-foreground/30'}`}>
-                            {kr.done && <Check className="h-2.5 w-2.5" />}
-                          </button>
-                          <span className={kr.done ? 'line-through text-muted-foreground' : 'text-foreground/70'}>{kr.title}</span>
-                        </div>
-                        {kr.children && kr.children.length > 0 && (
-                          <div className="ml-6 border-l-2 border-border/30 pl-3 mt-1 space-y-1">
-                            {kr.children.map((child: any, ci: number) => (
-                              <div key={ci}>
-                                <div className="flex items-center gap-2 text-sm">
-                                  <button onClick={() => toggleKR(g.id, i, ci)}
-                                    className={`flex h-4 w-4 items-center justify-center rounded border-2 transition-all cursor-pointer ${
-                                      child.done ? 'border-emerald-500 bg-emerald-500 text-white' : 'border-muted-foreground/30'}`}>
-                                    {child.done && <Check className="h-2.5 w-2.5" />}
-                                  </button>
-                                  <span className={child.done ? 'line-through text-muted-foreground' : 'text-foreground/70'}>{child.title}</span>
-                                </div>
-                                {child.children && child.children.length > 0 && (
-                                  <div className="ml-6 border-l-2 border-border/20 pl-3 mt-1 space-y-1">
-                                    {child.children.map((subChild: any, sci: number) => (
-                                      <div key={sci} className="flex items-center gap-2 text-xs">
-                                        <button onClick={() => toggleKR(g.id, i, ci, sci)}
-                                          className={`flex h-3 w-3 items-center justify-center rounded border-2 transition-all cursor-pointer ${
-                                            subChild.done ? 'border-emerald-500 bg-emerald-500 text-white' : 'border-muted-foreground/30'}`}>
-                                          {subChild.done && <Check className="h-2 w-2" />}
-                                        </button>
-                                        <span className={subChild.done ? 'line-through text-muted-foreground' : 'text-foreground/60'}>{subChild.title}</span>
-                                      </div>
-                                    ))}
-                                  </div>
-                                )}
-                              </div>
-                            ))}
-                          </div>
-                        )}
-                      </div>
+                      <KRTreeItem
+                        key={i}
+                        kr={kr}
+                        onToggle={(krIndex, childIndex, subChildIndex) => toggleKR(g.id, krIndex, childIndex, subChildIndex)}
+                        onUpdateKR={(path, patch) => updateKRField(g.id, path, patch)}
+                        path={[i]}
+                        accentColor={config.color}
+                      />
                     ))}
                   </div>
                 )}
@@ -470,7 +661,7 @@ export function GoalsPage() {
         open={!!detailItem}
         onClose={() => setDetailItem(null)}
         title={detailItem?.title || '目标详情'}
-        data={detailItem || {}}
+        data={{ ...detailItem, keyResults: detailItem?.key_results }}
         category={detailItem?.category}
         fields={config.fields}
         accentColor={config.color}

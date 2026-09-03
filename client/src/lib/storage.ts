@@ -288,18 +288,103 @@ export const storageApi = {
     const goal = list.find(g => g.id === goalId);
     if (!goal) throw new Error('Goal not found');
     if (!goal.key_results || !goal.key_results[krIndex]) throw new Error('KR not found');
-    
+
+    // 定位目标节点
+    let node: any = null;
     if (subChildIndex !== undefined && childIndex !== undefined) {
-      if (!goal.key_results[krIndex].children || !goal.key_results[krIndex].children[childIndex]) throw new Error('Child KR not found');
-      if (!goal.key_results[krIndex].children[childIndex].children || !goal.key_results[krIndex].children[childIndex].children[subChildIndex]) throw new Error('Sub-child KR not found');
-      goal.key_results[krIndex].children[childIndex].children[subChildIndex].done = !goal.key_results[krIndex].children[childIndex].children[subChildIndex].done;
+      const child = goal.key_results[krIndex].children?.[childIndex];
+      if (!child) throw new Error('Child KR not found');
+      node = child.children?.[subChildIndex];
+      if (!node) throw new Error('Sub-child KR not found');
     } else if (childIndex !== undefined) {
-      if (!goal.key_results[krIndex].children || !goal.key_results[krIndex].children[childIndex]) throw new Error('Child KR not found');
-      goal.key_results[krIndex].children[childIndex].done = !goal.key_results[krIndex].children[childIndex].done;
+      node = goal.key_results[krIndex].children?.[childIndex];
+      if (!node) throw new Error('Child KR not found');
     } else {
-      goal.key_results[krIndex].done = !goal.key_results[krIndex].done;
+      node = goal.key_results[krIndex];
     }
-    
+
+    // 切换：叶子节点 progress 在 0/100 之间
+    node.progress = (Number(node.progress) >= 100 ? 0 : 100);
+    node.done = node.progress === 100;
+
+    // 递归重算所有父节点
+    const recompute = (krs: any[]): void => {
+      for (const kr of krs) {
+        if (Array.isArray(kr.children) && kr.children.length > 0) {
+          recompute(kr.children);
+          kr.done = kr.children.every((c: any) => c.done);
+          kr.progress = Math.round(
+            kr.children.reduce((s: number, c: any) => s + (Number(c.progress) || 0), 0) / kr.children.length
+          );
+          if (kr.type === '输入结果' || kr.type === '输出结果') {
+            kr.actual_time = kr.children.reduce((s: number, c: any) => s + (Number(c.actual_time) || 0), 0);
+          }
+          // estimated_time 不论 type 都汇总
+          kr.estimated_time = kr.children.reduce((s: number, c: any) => s + (Number(c.estimated_time) || 0), 0);
+        } else {
+          kr.done = Number(kr.progress) === 100;
+        }
+      }
+    };
+    recompute(goal.key_results);
+
+    saveStore(store);
+    return goal;
+  },
+
+  updateKR(goalId: number, krIndex: number, patch: any, childIndex?: number, subChildIndex?: number): any {
+    const store = getStore();
+    const list = store.goals || [];
+    const goal = list.find(g => g.id === goalId);
+    if (!goal) throw new Error('Goal not found');
+    if (!goal.key_results || !goal.key_results[krIndex]) throw new Error('KR not found');
+
+    // 定位目标节点
+    let node: any = null;
+    if (subChildIndex !== undefined && childIndex !== undefined) {
+      const child = goal.key_results[krIndex].children?.[childIndex];
+      if (!child) throw new Error('Child KR not found');
+      node = child.children?.[subChildIndex];
+      if (!node) throw new Error('Sub-child KR not found');
+    } else if (childIndex !== undefined) {
+      node = goal.key_results[krIndex].children?.[childIndex];
+      if (!node) throw new Error('Child KR not found');
+    } else {
+      node = goal.key_results[krIndex];
+    }
+
+    // 应用 patch
+    const allowedKeys = ['progress', 'actual_time', 'estimated_time', 'actual_result', 'title', 'type', 'done'];
+    for (const k of allowedKeys) {
+      if (patch && patch[k] !== undefined) {
+        node[k] = patch[k];
+      }
+    }
+    if (patch && patch.progress !== undefined) {
+      node.done = Number(node.progress) === 100;
+    }
+
+    // 递归重算所有父节点
+    const recompute = (krs: any[]): void => {
+      for (const kr of krs) {
+        if (Array.isArray(kr.children) && kr.children.length > 0) {
+          recompute(kr.children);
+          kr.done = kr.children.every((c: any) => c.done);
+          kr.progress = Math.round(
+            kr.children.reduce((s: number, c: any) => s + (Number(c.progress) || 0), 0) / kr.children.length
+          );
+          if (kr.type === '输入结果' || kr.type === '输出结果') {
+            kr.actual_time = kr.children.reduce((s: number, c: any) => s + (Number(c.actual_time) || 0), 0);
+          }
+          // estimated_time 不论 type 都汇总
+          kr.estimated_time = kr.children.reduce((s: number, c: any) => s + (Number(c.estimated_time) || 0), 0);
+        } else {
+          kr.done = Number(kr.progress) === 100;
+        }
+      }
+    };
+    recompute(goal.key_results);
+
     saveStore(store);
     return goal;
   },

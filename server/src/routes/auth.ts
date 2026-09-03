@@ -23,7 +23,7 @@ router.post('/register', async (req, res) => {
   try {
     const db = await getDb();
     const user = await register(db, username || '', email || '', phone || '', password);
-    saveDb();
+    await saveDb();
     res.json({ success: true, user: { id: user.id, username: user.username, email: user.email, phone: user.phone } });
   } catch (error: any) {
     res.status(400).json({ success: false, error: error.message });
@@ -60,7 +60,7 @@ router.post('/reset-password', async (req, res) => {
   try {
     const db = await getDb();
     const user = await resetPassword(db, identifier, newPassword);
-    saveDb();
+    await saveDb();
     res.json({ success: true, message: '密码重置成功' });
   } catch (error: any) {
     res.status(400).json({ success: false, error: error.message });
@@ -71,9 +71,9 @@ router.post('/logout', (req, res) => {
   res.json({ success: true });
 });
 
-router.get('/me', authMiddleware, (req: any, res) => {
+router.get('/me', authMiddleware, async (req: any, res) => {
   if (req.userId) {
-    const db = getDb();
+    const db = await getDb();
     const user = db.users.find((u: any) => u.id === req.userId);
     if (user) {
       res.json({ success: true, user: { id: user.id, username: user.username, email: user.email, phone: user.phone } });

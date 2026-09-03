@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Plus, Trash2, Link2, Unlink, ChevronDown, ChevronRight, Lock, Unlock, BookOpen, Trophy, ExternalLink, Plane, Moon, Target, Dumbbell, Wallet, Users, Lightbulb, Star, Smile, Meh, Frown, Heart, LayoutDashboard, Download } from 'lucide-react';
+import { Plus, Trash2, Link2, Unlink, ChevronDown, ChevronRight, Lock, Unlock, BookOpen, Trophy, ExternalLink, Plane, Moon, Target, Dumbbell, Wallet, Users, Lightbulb, Star, Smile, Meh, Frown, Heart, LayoutDashboard, Download, Clock } from 'lucide-react';
 import { useModuleData, useToast } from '../lib/hooks';
 import { api } from '../lib/api';
 import { MODULES, getModuleCategories } from '../config/modules';
@@ -15,17 +15,27 @@ import type { Achievement, Learning, Travel, Mood, Goal, HealthLog, Finance, Soc
 const config = MODULES.achievements;
 
 // SIDEBAR_ITEMS minus dashboard(总览仪表盘) and achievements(成就墙) = default module parents
-const MODULE_ORDER = ['学习成长', '旅行日记', '心情心态', '目标管理', '健康习惯', '财务管理', '社交人脉', '收获感悟', '手动成就'];
+const MODULE_ORDER = ['学习成长', '旅行日记', '心情心态', '目标管理', '健康习惯', '财务管理', '其他产品', '收获感悟', '手动成就'];
+
+// 墙面模式：5 个墙面 Tab 配置
+const WALL_TABS = [
+  { key: '学习成长', label: '学习成长墙', source_module: 'learning' },
+  { key: '旅行日记', label: '旅行日记墙', source_module: 'travel' },
+  { key: '心情心态', label: '心情心态墙', source_module: 'mood' },
+  { key: '健康习惯', label: '健康习惯墙', source_module: 'health' },
+  { key: '财务管理', label: '财务管理墙', source_module: 'finance' },
+] as const;
+type WallKey = (typeof WALL_TABS)[number]['key'];
 
 const MODULE_ICONS: Record<string, string> = {
   '学习成长': '📚', '旅行日记': '✈️', '心情心态': '🌙', '目标管理': '🎯',
-  '健康习惯': '💪', '财务管理': '💰', '社交人脉': '🤝',
+  '健康习惯': '💪', '财务管理': '💰', '其他产品': '🤝',
   '收获感悟': '💡', '手动成就': '🏆',
 };
 
 const MODULE_COLORS: Record<string, string> = {
   '学习成长': '#0EA5E9', '旅行日记': '#F97316', '心情心态': '#EC4899', '目标管理': '#10B981',
-  '健康习惯': '#14B8A6', '财务管理': '#8B5CF6', '社交人脉': '#06B6D4',
+  '健康习惯': '#14B8A6', '财务管理': '#8B5CF6', '其他产品': '#06B6D4',
   '收获感悟': '#F43F5E', '手动成就': '#F59E0B',
 };
 
@@ -49,7 +59,7 @@ const MODULE_KEY_NAME: Record<string, string> = {
   goals: '目标管理',
   health: '健康习惯',
   finance: '财务管理',
-  social: '社交人脉',
+  social: '其他产品',
   insights: '收获感悟',
 };
 
@@ -84,6 +94,8 @@ interface TreeAchievement {
   depth: number;
   isFromModule: boolean;
   progress?: number;
+  duration_hours?: number;   // 学习有效时长
+  self_rating?: number;      // 自评分数（一般 1-5 / 1-10）
 }
 
 const MOOD_ICONS = [null, Frown, Meh, Meh, Smile, Heart];
@@ -110,6 +122,8 @@ function convertLearning(items: Learning[]): TreeAchievement[] {
       created_at: item.created_at,
       children: [], depth: 0, isFromModule: true,
       progress: item.progress,
+      duration_hours: item.duration_hours,
+      self_rating: item.self_rating,
     };
   });
 }
@@ -239,13 +253,13 @@ function convertSocial(items: Social[]): TreeAchievement[] {
     const id = item.id ?? index;
     return {
       id: -(MODULE_ID_OFFSET.social + id),
-      title: item.name,
-      module: '社交人脉',
+      title: item.product_name || item.name || '',
+      module: '其他产品',
       category: item.category || '未分类',
       subcategory: item.relationship || '',
       source_id: id,
       source_module: 'social',
-      source_title: item.name,
+      source_title: item.product_name || item.name || '',
       parent_id: null,
       locked: false,
       date: item.last_contact || item.created_at,
@@ -306,6 +320,10 @@ export function AchievementsPage() {
   const manualFields = MODULES.achievements.fields;
   const todayStr = () => new Date().toISOString().split('T')[0];
 
+  // 视图模式与墙面 Tab
+  const [viewMode, setViewMode] = useState<'wall' | 'tree'>('wall');
+  const [activeWall, setActiveWall] = useState<WallKey>('学习成长');
+
   const loading = learningData.loading || travelData.loading || moodData.loading ||
     goalsData.loading || healthData.loading || financeData.loading ||
     socialData.loading || insightsData.loading || manualData.loading;
@@ -335,6 +353,33 @@ export function AchievementsPage() {
 
   // refresh only manual achievements (module data doesn't change from this page)
   const refresh = manualData.refresh;
+
+  // ========== 墙面模式过滤：只保留 100% 完成的条目（在 combinedData 之后、buildTree 之前） ==========
+  const wallFilteredData = useMemo<TreeAchievement[]>(() => {
+    return combinedData.filter(item => {
+      // 1. 按当前墙面过滤 module
+      if (item.module !== activeWall) return false;
+      // 2. 各墙自己的「100% 完成」规则
+      switch (activeWall) {
+        case '学习成长':
+          // Learning 有 progress 字段
+          return (item.progress ?? 0) === 100;
+        case '旅行日记':
+        case '心情心态':
+        case '健康习惯':
+          // 所有条目都视为 100% 完成
+          return true;
+        case '财务管理':
+          // Finance 的 completion 在 convertFinance 中被映射为 progress
+          return (item.progress ?? 0) === 100;
+        default:
+          return false;
+      }
+    });
+  }, [combinedData, activeWall]);
+
+  // 当前墙面的元信息
+  const activeWallMeta = WALL_TABS.find(w => w.key === activeWall)!;
 
   const handleAdd = () => {
     setEditing({
@@ -712,39 +757,273 @@ export function AchievementsPage() {
     );
   };
 
+  // ========== 墙面模式：成就卡片渲染 ==========
+  const renderWallCard = (item: TreeAchievement) => {
+    const color = MODULE_COLORS[item.module] || '#6B7280';
+    const icon = MODULE_ICONS[item.module] || '🏆';
+
+    return (
+      <Card
+        key={item.id}
+        className="group relative cursor-pointer flex flex-col transition-all duration-300 hover:-translate-y-1 hover:shadow-xl overflow-hidden"
+        style={{
+          backgroundColor: color + '0A',
+          border: `1px solid ${color}30`,
+          borderRadius: 16,
+        }}
+        onClick={() => handleNodeClick(item)}
+      >
+        {/* 左上：module icon + 分类 Badge */}
+        <div className="flex items-start justify-between gap-2 p-4 pb-2">
+          <Badge
+            className="text-[11px] px-2 py-1"
+            style={{
+              backgroundColor: color + '18',
+              color,
+              border: `1px solid ${color}40`,
+            }}
+          >
+            <span className="mr-1">{icon}</span>
+            {item.category || '未分类'}
+          </Badge>
+
+          {/* 右上：已完成发光徽章 / 🏆 */}
+          <div
+            className="h-9 w-9 shrink-0 rounded-full flex items-center justify-center text-sm shadow-inner"
+            style={{
+              backgroundColor: color + '20',
+              boxShadow: `0 0 12px ${color}55, inset 0 0 6px ${color}30`,
+              color,
+            }}
+            title="已完成"
+          >
+            <Trophy className="h-4 w-4" />
+          </div>
+        </div>
+
+        {/* 中间：title + description */}
+        <div className="px-4 pb-2 flex-1 min-w-0">
+          <h4 className="text-lg font-bold text-foreground leading-snug mb-2 break-words">
+            {item.title}
+          </h4>
+          {item.description ? (
+            <p className="text-sm text-foreground/70 leading-relaxed line-clamp-3">
+              {item.description}
+            </p>
+          ) : (
+            <p className="text-sm text-muted-foreground/60 italic line-clamp-3">
+              （暂无描述）
+            </p>
+          )}
+        </div>
+
+        {/* 学习成长卡片专属：有效时间 / 进度 / 评分 */}
+        {item.module === '学习成长' && (
+          <div className="mx-4 mb-2 grid grid-cols-3 gap-2 rounded-lg p-2.5" style={{ backgroundColor: color + '14' }}>
+            {/* 有效时间 duration_hours */}
+            <div className="flex flex-col items-center justify-center text-center gap-0.5">
+              <span className="text-[10px] font-medium text-muted-foreground">有效时间</span>
+              <span className="text-[13px] font-bold leading-none" style={{ color }}>
+                <Clock className="h-3 w-3 inline -mt-0.5 mr-0.5" />
+                {item.duration_hours ?? 0}<span className="text-[10px] font-normal ml-0.5 text-muted-foreground">h</span>
+              </span>
+            </div>
+            {/* 进度 progress */}
+            <div className="flex flex-col items-center justify-center text-center gap-0.5">
+              <span className="text-[10px] font-medium text-muted-foreground">进度</span>
+              <span className="text-[13px] font-bold leading-none" style={{ color }}>{item.progress ?? 0}<span className="text-[10px] font-normal ml-0.5 text-muted-foreground">%</span></span>
+              <div className="w-full h-1 rounded-full mt-1 bg-white/40 dark:bg-black/20 overflow-hidden">
+                <div className="h-full rounded-full" style={{ width: `${item.progress ?? 0}%`, backgroundColor: color }} />
+              </div>
+            </div>
+            {/* 评分 self_rating */}
+            <div className="flex flex-col items-center justify-center text-center gap-0.5">
+              <span className="text-[10px] font-medium text-muted-foreground">评分</span>
+              <div className="flex items-center gap-0.5 leading-none">
+                <Star className="h-3 w-3 fill-amber-400 text-amber-400" />
+                <span className="text-[13px] font-bold text-amber-600">
+                  {item.self_rating ?? 0}<span className="text-[10px] font-normal ml-0.5 text-muted-foreground">/10</span>
+                </span>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* 底部：完成日期 + feeling/补充信息 */}
+        <div className="px-4 pb-4 pt-2 mt-auto flex items-center gap-2 flex-wrap text-[12px] text-muted-foreground border-t" style={{ borderColor: color + '15' }}>
+          {item.date && (
+            <span className="inline-flex items-center gap-1 font-medium" style={{ color: color + 'CC' }}>
+              📅 {formatDate(item.date)}
+            </span>
+          )}
+          {item.subcategory && (
+            <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded" style={{ backgroundColor: color + '10', color }}>
+              {item.subcategory}
+            </span>
+          )}
+          {item.feeling && item.module !== '学习成长' && (
+            <span className="italic truncate">「{item.feeling}」</span>
+          )}
+          {item.isFromModule && item.source_module && MODULE_ROUTES[item.source_module] && (
+            <span className="ml-auto inline-flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity" style={{ color }}>
+              前往 <ExternalLink className="h-3 w-3" />
+            </span>
+          )}
+        </div>
+      </Card>
+    );
+  };
+
+  // ========== 墙面模式空状态 ==========
+  const renderWallEmpty = () => {
+    const color = MODULE_COLORS[activeWall] || '#6B7280';
+    const icon = MODULE_ICONS[activeWall] || '🏆';
+    const route = MODULE_ROUTES[activeWallMeta.source_module];
+
+    return (
+      <Card className="py-16 px-6 text-center" style={{ border: `1px dashed ${color}40`, backgroundColor: color + '05' }}>
+        <div
+          className="mx-auto mb-4 h-20 w-20 rounded-2xl flex items-center justify-center text-4xl"
+          style={{ backgroundColor: color + '15', boxShadow: `0 0 20px ${color}20` }}
+        >
+          {icon}
+        </div>
+        <h3 className="text-lg font-semibold mb-1" style={{ color }}>
+          还没有 100% 完成的成就，加油！
+        </h3>
+        <p className="text-sm text-muted-foreground mb-4">
+          先去{activeWall}模块记录数据，进度或完成度到达 100% 后会自动出现在这里 🎉
+        </p>
+        {route && (
+          <Button onClick={() => navigate(route)} style={{ backgroundColor: color }}>
+            <ExternalLink className="h-4 w-4 mr-1" />
+            前往 {activeWall}
+          </Button>
+        )}
+      </Card>
+    );
+  };
+
   return (
     <div className="animate-fadeIn">
       {/* Header */}
-      <div className="mb-6 flex items-center justify-between">
+      <div className="mb-4 flex items-center justify-between gap-2 flex-wrap">
         <div className="flex items-center gap-3">
           <div className="flex h-11 w-11 items-center justify-center rounded-xl text-xl" style={{ backgroundColor: config.color + '20' }}>
             {config.icon}
           </div>
           <div>
             <h2 className="text-xl font-bold tracking-tight">成就墙</h2>
-            <p className="text-xs text-muted-foreground">聚合各模块数据，记录每一个里程碑</p>
+            <p className="text-xs text-muted-foreground">
+              {viewMode === 'wall' ? '墙面模式 · 展示各模块 100% 完成的里程碑' : '树视图 · 手动成就管理与父子链接'}
+            </p>
           </div>
         </div>
-        <Button onClick={handleAdd} style={{ backgroundColor: config.color }}>
-          <Plus className="h-4 w-4" /> 添加成就
-        </Button>
+        <div className="flex items-center gap-2">
+          {viewMode === 'wall' ? (
+            <Button variant="outline" onClick={() => setViewMode('tree')}>
+              <Trophy className="h-4 w-4 mr-1" />
+              手动成就管理
+            </Button>
+          ) : (
+            <>
+              <Button variant="outline" onClick={() => setViewMode('wall')}>
+                <Star className="h-4 w-4 mr-1" />
+                返回墙面模式
+              </Button>
+              <Button onClick={handleAdd} style={{ backgroundColor: config.color }}>
+                <Plus className="h-4 w-4 mr-1" /> 添加成就
+              </Button>
+            </>
+          )}
+        </div>
       </div>
+
+      {/* 墙面 Tab 栏（仅 wall 模式显示，位于 header 与统计条之间） */}
+      {viewMode === 'wall' && (
+        <div className="mb-4 flex gap-2 overflow-x-auto pb-1 w-full no-scrollbar">
+          {WALL_TABS.map(tab => {
+            const isActive = activeWall === tab.key;
+            const color = MODULE_COLORS[tab.key] || '#6B7280';
+            const icon = MODULE_ICONS[tab.key] || '🏆';
+            if (isActive) {
+              return (
+                <Badge
+                  key={tab.key}
+                  className="shrink-0 px-4 py-2 text-sm font-semibold shadow-sm cursor-pointer transition-all"
+                  style={{
+                    backgroundColor: color,
+                    color: '#ffffff',
+                    border: `1px solid ${color}`,
+                    boxShadow: `0 4px 14px ${color}40`,
+                  }}
+                  onClick={() => setActiveWall(tab.key)}
+                >
+                  <span className="mr-1">{icon}</span>
+                  {tab.label}
+                </Badge>
+              );
+            }
+            return (
+              <Button
+                key={tab.key}
+                variant="outline"
+                size="sm"
+                className="shrink-0"
+                onClick={() => setActiveWall(tab.key)}
+              >
+                <span className="mr-1">{icon}</span>
+                {tab.label}
+              </Button>
+            );
+          })}
+        </div>
+      )}
 
       {/* Content */}
       {loading ? (
         <div className="text-center py-20 text-muted-foreground">加载中...</div>
+      ) : viewMode === 'wall' ? (
+        <div className="space-y-5">
+          {/* 墙面统计条 */}
+          <div className="flex flex-wrap gap-2">
+            <Badge className="bg-amber-100 text-amber-700">
+              {activeWallMeta.label} · 共 {wallFilteredData.length} 项成就
+            </Badge>
+            <Badge className="bg-blue-100 text-blue-700">
+              <LayoutDashboard className="w-3 h-3 inline mr-1" />
+              总计 {combinedData.length} 项记录
+            </Badge>
+            <Badge className="bg-emerald-100 text-emerald-700">
+              <Download className="w-3 h-3 inline mr-1" />
+              {combinedData.filter(a => a.isFromModule).length} 项来自各模块
+            </Badge>
+          </div>
+
+          {/* 墙面网格 / 空状态 */}
+          {wallFilteredData.length === 0 ? (
+            renderWallEmpty()
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+              {wallFilteredData
+                .slice()
+                .sort((a, b) => new Date(b.date || 0).getTime() - new Date(a.date || 0).getTime())
+                .map(item => renderWallCard(item))}
+            </div>
+          )}
+        </div>
       ) : combinedData.length === 0 ? (
         <Card className="py-20 text-center">
           <Trophy className="w-16 h-16 mb-3 opacity-50" style={{ color: config.color }} />
           <h3 className="text-base font-semibold text-foreground/80">还没有成就</h3>
           <p className="text-sm text-muted-foreground mt-1">在各模块记录数据，或手动添加成就！</p>
           <Button className="mt-3" onClick={handleAdd} style={{ backgroundColor: config.color }}>
-            <Plus className="h-4 w-4" /> 添加第一个成就
+            <Plus className="h-4 w-4 mr-1" /> 添加第一个成就
           </Button>
         </Card>
       ) : (
         <div className="space-y-5">
-          {/* Summary bar */}
+          {/* Summary bar (tree view) */}
           <div className="flex flex-wrap gap-2">
             <Badge className="bg-amber-100 text-amber-700">总计 {combinedData.length} 项</Badge>
             {combinedData.filter(a => a.locked).length > 0 && (
@@ -762,7 +1041,7 @@ export function AchievementsPage() {
             )}
           </div>
 
-          {/* Tree by module -> by category */}
+          {/* Tree by module -> by category (旧版树视图) */}
           {moduleGroups.map(group => {
             const isModuleExpanded = expandedModules.has(group.module);
             return (
@@ -783,7 +1062,7 @@ export function AchievementsPage() {
                   <span className="text-lg">{group.icon}</span>
                   <span className="text-sm font-bold" style={{ color: group.color }}>{group.module}</span>
                   <span className="text-xs text-muted-foreground ml-1">
-                    {group.categories.length > 0 && `\u00B7 ${group.categories.length} 个分类`}
+                    {group.categories.length > 0 && `· ${group.categories.length} 个分类`}
                   </span>
                   <Badge
                     className="ml-auto text-[10px]"

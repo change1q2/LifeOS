@@ -4,8 +4,8 @@ import { authMiddleware, AuthenticatedRequest } from '../middleware/auth.js';
 
 const router = Router();
 
-router.get('/api/health/habits', authMiddleware, (req: AuthenticatedRequest, res) => {
-  const db = getDb();
+router.get('/api/health/habits', authMiddleware, async (req: AuthenticatedRequest, res) => {
+  const db = await getDb();
   const habits = (db.tables.health_habits || []).filter((h: any) => h.user_id === req.userId);
   const records = (db.tables.habit_records || []).filter((r: any) => r.user_id === req.userId);
   
@@ -18,8 +18,8 @@ router.get('/api/health/habits', authMiddleware, (req: AuthenticatedRequest, res
   res.json(habits.map((h: any) => ({ ...h, records: recordsMap[h.id] || [] })));
 });
 
-router.post('/api/health/habits', authMiddleware, (req: AuthenticatedRequest, res) => {
-  const db = getDb();
+router.post('/api/health/habits', authMiddleware, async (req: AuthenticatedRequest, res) => {
+  const db = await getDb();
   const { habitName, frequency } = req.body;
   const item = {
     id: db.nextId.health_habits++,
@@ -29,20 +29,20 @@ router.post('/api/health/habits', authMiddleware, (req: AuthenticatedRequest, re
     created_at: new Date().toISOString(),
   };
   (db.tables.health_habits ||= []).push(item);
-  saveDb();
+  await saveDb();
   res.json({ ...item, records: [] });
 });
 
-router.delete('/api/health/habits/:id', authMiddleware, (req: AuthenticatedRequest, res) => {
-  const db = getDb();
+router.delete('/api/health/habits/:id', authMiddleware, async (req: AuthenticatedRequest, res) => {
+  const db = await getDb();
   db.tables.health_habits = (db.tables.health_habits || []).filter((h: any) => !(h.id === Number(req.params.id) && h.user_id === req.userId));
   db.tables.habit_records = (db.tables.habit_records || []).filter((r: any) => !(r.habit_id === Number(req.params.id) && r.user_id === req.userId));
-  saveDb();
+  await saveDb();
   res.json({ success: true });
 });
 
-router.post('/api/health/habits/:id/toggle', authMiddleware, (req: AuthenticatedRequest, res) => {
-  const db = getDb();
+router.post('/api/health/habits/:id/toggle', authMiddleware, async (req: AuthenticatedRequest, res) => {
+  const db = await getDb();
   const habitId = Number(req.params.id);
   const { date } = req.body;
   
@@ -51,7 +51,7 @@ router.post('/api/health/habits/:id/toggle', authMiddleware, (req: Authenticated
   
   if (existingIdx !== -1) {
     records.splice(existingIdx, 1);
-    saveDb();
+    await saveDb();
     res.json({ done: false });
   } else {
     records.push({
@@ -60,20 +60,20 @@ router.post('/api/health/habits/:id/toggle', authMiddleware, (req: Authenticated
       habit_id: habitId,
       date,
     });
-    saveDb();
+    await saveDb();
     res.json({ done: true });
   }
 });
 
-router.get('/api/health/logs', authMiddleware, (req: AuthenticatedRequest, res) => {
-  const db = getDb();
+router.get('/api/health/logs', authMiddleware, async (req: AuthenticatedRequest, res) => {
+  const db = await getDb();
   const result = (db.tables.health_logs || []).filter((item: any) => item.user_id === req.userId)
     .sort((a: any, b: any) => (b.id || 0) - (a.id || 0));
   res.json(result);
 });
 
-router.post('/api/health/logs', authMiddleware, (req: AuthenticatedRequest, res) => {
-  const db = getDb();
+router.post('/api/health/logs', authMiddleware, async (req: AuthenticatedRequest, res) => {
+  const db = await getDb();
   const { category, date, exercise, sleep, water, weight, note } = req.body;
   const item = {
     id: db.nextId.health_logs++,
@@ -89,12 +89,12 @@ router.post('/api/health/logs', authMiddleware, (req: AuthenticatedRequest, res)
     updated_at: new Date().toISOString(),
   };
   (db.tables.health_logs ||= []).unshift(item);
-  saveDb();
+  await saveDb();
   res.json(item);
 });
 
-router.put('/api/health_logs/:id', authMiddleware, (req: AuthenticatedRequest, res) => {
-  const db = getDb();
+router.put('/api/health_logs/:id', authMiddleware, async (req: AuthenticatedRequest, res) => {
+  const db = await getDb();
   const list = db.tables.health_logs || [];
   const idx = list.findIndex((item: any) => item.id === Number(req.params.id) && item.user_id === req.userId);
   if (idx === -1) {
@@ -112,14 +112,14 @@ router.put('/api/health_logs/:id', authMiddleware, (req: AuthenticatedRequest, r
     note: note || '',
     updated_at: new Date().toISOString(),
   };
-  saveDb();
+  await saveDb();
   res.json(list[idx]);
 });
 
-router.delete('/api/health/logs/:id', authMiddleware, (req: AuthenticatedRequest, res) => {
-  const db = getDb();
+router.delete('/api/health/logs/:id', authMiddleware, async (req: AuthenticatedRequest, res) => {
+  const db = await getDb();
   db.tables.health_logs = (db.tables.health_logs || []).filter((item: any) => !(item.id === Number(req.params.id) && item.user_id === req.userId));
-  saveDb();
+  await saveDb();
   res.json({ success: true });
 });
 

@@ -57,7 +57,7 @@ export function Dashboard() {
         mood: { name: '心情心态', color: '#EC4899' },
         goals: { name: '目标管理', color: '#10B981' },
         finance: { name: '财务管理', color: '#8B5CF6' },
-        social: { name: '社交人脉', color: '#06B6D4' },
+        social: { name: '其他产品', color: '#06B6D4' },
         insights: { name: '收获感悟', color: '#F43F5E' },
       };
 
@@ -69,7 +69,7 @@ export function Dashboard() {
         { data: mood, key: 'journal' },
         { data: goalsData, key: 'title' },
         { data: finance, key: 'note' },
-        { data: social, key: 'name' },
+        { data: social, key: 'product_name' },
         { data: insights, key: 'title' },
       ].forEach(({ data, key }) => {
         const mod = Object.keys(moduleMap).find(m => data === (m === 'learning' ? learning : m === 'travel' ? travel : m === 'achievements' ? achievements : m === 'mood' ? mood : m === 'goals' ? goalsData : m === 'finance' ? finance : m === 'social' ? social : insights));
@@ -105,7 +105,7 @@ export function Dashboard() {
     { icon: '🏆', label: '成就解锁', value: stats.achievements || 0, color: '#F59E0B', module: 'achievements' },
     { icon: '🎯', label: '进行中目标', value: stats.goals || 0, color: '#10B981', module: 'goals' },
     { icon: '💡', label: '收获感悟', value: stats.insights || 0, color: '#F43F5E', module: 'insights' },
-    { icon: '🤝', label: '社交人脉', value: stats.social || 0, color: '#06B6D4', module: 'social' },
+    { icon: '🤝', label: '其他产品', value: stats.social || 0, color: '#06B6D4', module: 'social' },
   ];
 
   // Mood heatmap (last 14 days)

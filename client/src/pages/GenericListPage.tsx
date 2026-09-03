@@ -207,7 +207,7 @@ export function GenericListPage({ module, categoryConfig }: GenericListPageProps
                   <div className="flex-1 pr-2 min-w-0">
                     {renderBadge(module, item)}
                     <div className="mt-1.5 text-sm font-bold leading-snug">
-                      {item.title || item.name}
+                      {item.product_name || item.title || item.name || '未命名'}
                     </div>
                   </div>
                   <div className="flex items-center gap-0.5 shrink-0">
@@ -252,7 +252,7 @@ export function GenericListPage({ module, categoryConfig }: GenericListPageProps
       <DetailView
         open={!!detailItem}
         onClose={() => setDetailItem(null)}
-        title={detailItem ? (detailItem.title || detailItem.name || '详情') : '详情'}
+        title={detailItem ? (detailItem.product_name || detailItem.title || detailItem.name || '详情') : '详情'}
         data={detailItem || {}}
         category={detailItem?.category || detailItem?.source}
         fields={dynamicFields}
@@ -274,8 +274,8 @@ function renderBody(module: string, item: any) {
   if (module === 'social') {
     return (
       <>
-        {item.relationship && <div className="mb-1 text-xs text-muted-foreground">关系：{item.relationship}</div>}
-        {item.notes && <div className="text-[13px] text-foreground/70 line-clamp-2">{item.notes}</div>}
+        {item.link && <div className="mb-1 text-xs text-primary truncate">{item.link}</div>}
+        {item.image && <img src={item.image} alt={item.product_name || ''} className="mt-1 h-24 w-full rounded-md object-cover" />}
       </>
     );
   }
@@ -287,7 +287,7 @@ function renderBody(module: string, item: any) {
 
 function renderFooter(module: string, item: any) {
   if (module === 'social') {
-    return <><span className="text-[11px] text-muted-foreground flex items-center gap-1"><Phone className="h-3 w-3" /> 最近联系：{formatDate(item.last_contact) || '未记录'}</span><span className="text-[11px] text-muted-foreground flex items-center gap-1 text-primary"><Eye className="h-3 w-3" /> 查看详情</span></>;
+    return <><span className="text-[11px] text-muted-foreground truncate max-w-[60%]">{item.link || formatDate(item.created_at)}</span><span className="text-[11px] text-muted-foreground flex items-center gap-1 text-primary"><Eye className="h-3 w-3" /> 查看详情</span></>;
   }
   if (module === 'insights') {
     return <><span className="text-[11px] text-muted-foreground flex items-center gap-1"><Lightbulb className="h-3 w-3" /> {formatDate(item.date)}</span><span className="text-[11px] text-muted-foreground flex items-center gap-1 text-primary"><Eye className="h-3 w-3" /> 查看详情</span></>;

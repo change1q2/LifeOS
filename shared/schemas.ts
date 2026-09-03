@@ -5,9 +5,14 @@ export const ContentBlockSchema = z.union([
   z.object({ type: z.literal('image'), value: z.string(), caption: z.string().optional() }),
 ]);
 
-export const KeyResultSchema: z.ZodType<{ title: string; done: boolean; children?: KeyResult[] }> = z.lazy(() => z.object({
+export const KeyResultSchema: z.ZodType<{ title: string; type?: '输入结果' | '输出结果' | '收获感悟'; done: boolean; progress?: number; estimated_time?: number; actual_time?: number; actual_result?: string; children?: KeyResult[] }> = z.lazy(() => z.object({
   title: z.string(),
+  type: z.enum(['输入结果','输出结果','收获感悟']).optional(),
   done: z.boolean(),
+  progress: z.number().min(0).max(100).optional(),
+  estimated_time: z.number().optional(),
+  actual_time: z.number().optional(),
+  actual_result: z.string().optional(),
   children: z.array(KeyResultSchema).optional(),
 }));
 
@@ -126,11 +131,14 @@ export const FinanceSchema = z.object({
 
 export const SocialSchema = z.object({
   id: z.number().optional(),
-  name: z.string(),
-  relationship: z.string(),
-  category: z.string(),
-  last_contact: z.string(),
-  notes: z.string(),
+  product_name: z.string(),
+  link: z.string(),
+  image: z.string(),
+  category: z.string().optional(),
+  name: z.string().optional(),
+  relationship: z.string().optional(),
+  last_contact: z.string().optional(),
+  notes: z.string().optional(),
   created_at: z.string().optional(),
   updated_at: z.string().optional(),
 });
@@ -197,3 +205,22 @@ export type Finance = z.infer<typeof FinanceSchema>;
 export type Social = z.infer<typeof SocialSchema>;
 export type Insight = z.infer<typeof InsightSchema>;
 export type Milestone = z.infer<typeof MilestoneSchema>;
+
+export function normalizeKeyResult(kr: any): KeyResult {
+  const type = kr?.type ?? '输出结果';
+  const progress = typeof kr?.progress === 'number' ? kr.progress : (kr?.done ? 100 : 0);
+  return {
+    title: kr?.title ?? '',
+    type,
+    done: kr?.done ?? false,
+    progress,
+    estimated_time: typeof kr?.estimated_time === 'number' ? kr.estimated_time : 0,
+    actual_time: typeof kr?.actual_time === 'number' ? kr.actual_time : 0,
+    actual_result: kr?.actual_result ?? '',
+    children: Array.isArray(kr?.children) ? kr.children.map(normalizeKeyResult) : undefined,
+  } as any;
+}
+
+export function normalizeKeyResults(krs: any[]): KeyResult[] {
+  return (krs || []).map(normalizeKeyResult);
+}

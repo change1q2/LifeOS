@@ -50,16 +50,7 @@ function Layout() {
           <Route path="/health" element={<HealthPage />} />
           <Route path="/finance" element={<FinancePage />} />
           <Route path="/download" element={<DownloadPage />} />
-          <Route path="/social" element={<GenericListPage module="social" categoryConfig={{
-            storageKey: 'lifeos_social_categories',
-            defaults: ['挚友', '同事', '行业人脉', '家人', '导师', '其他'],
-            fallbackCategory: '其他',
-            icons: ['👫', '💼', '🌍', '👨‍👩‍👧', '🎓', '✨'],
-            allIcon: '🤝',
-            moduleName: 'social',
-            dialogTitle: '管理社交分类',
-            sectionTitle: '社交分类',
-          }} />} />
+          <Route path="/social" element={<GenericListPage module="social" />} />
           <Route path="/insights" element={<GenericListPage module="insights" categoryConfig={{
             storageKey: 'lifeos_insight_categories',
             defaults: ['学习', '旅行', '工作', '生活', '阅读', '对话', '反思', '其他'],

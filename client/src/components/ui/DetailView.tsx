@@ -3,6 +3,7 @@ import { X } from 'lucide-react';
 import type { ContentBlock, FieldConfig } from '../../types';
 import { RatingDisplay } from './Rating';
 import { formatDate } from '../../lib/utils';
+import { normalizeKeyResult } from '@shared/schemas';
 
 interface DetailViewProps {
   open: boolean;
@@ -186,7 +187,10 @@ function GenericFields({ data, fields, accentColor }: { data: any; fields: Field
   return (
     <div className="space-y-3">
       {fields.map(field => {
-        const value = data[field.key];
+        // goals 数据存的是 key_results，而 field.key='keyResults'，特判取值
+        const value = field.type === 'keyresults'
+          ? (data.key_results ?? data.keyResults ?? data[field.key])
+          : data[field.key];
         const isEmpty = isFieldEmpty(field.type, value);
         if (isEmpty) return null;
         return (
@@ -204,6 +208,7 @@ function GenericFields({ data, fields, accentColor }: { data: any; fields: Field
 
 function isFieldEmpty(type: string, value: any): boolean {
   if (value === undefined || value === null || value === '') return true;
+  if (type === 'image') return !value;
   if (type === 'tags' && Array.isArray(value) && value.length === 0) return true;
   if (type === 'keyresults' && Array.isArray(value) && value.length === 0) return true;
   if (type === 'rating' && (value === 0 || value === '0')) return true;
@@ -229,6 +234,8 @@ function FieldValueRenderer({ type, value, field, accentColor }: { type: string;
       return <span className="text-[15px] font-semibold text-foreground">{String(value)}</span>;
     case 'date':
       return <span className="text-[15px] text-foreground/90">{formatDate(value)}</span>;
+    case 'image':
+      return <img src={String(value)} alt="" className="w-full rounded-lg border border-border/50" />;
     case 'tags':
       return (
         <div className="flex flex-wrap gap-1.5">
@@ -241,14 +248,9 @@ function FieldValueRenderer({ type, value, field, accentColor }: { type: string;
       );
     case 'keyresults':
       return (
-        <div className="space-y-1.5">
-          {(value as { title: string; done: boolean }[]).map((kr, i) => (
-            <div key={i} className="flex items-center gap-2 text-[13px]">
-              <span className={`flex h-4 w-4 items-center justify-center rounded border-2 ${kr.done ? 'border-emerald-500 bg-emerald-500 text-white' : 'border-muted-foreground/30'}`}>
-                {kr.done && '✓'}
-              </span>
-              <span className={kr.done ? 'line-through text-muted-foreground' : 'text-foreground/80'}>{kr.title}</span>
-            </div>
+        <div className="space-y-2">
+          {(value as any[]).map((kr, i) => (
+            <KRDetailView key={i} kr={kr} depth={0} accentColor={accentColor} />
           ))}
         </div>
       );
@@ -265,4 +267,55 @@ function FieldValueRenderer({ type, value, field, accentColor }: { type: string;
     default:
       return <span className="text-[15px] text-foreground/90">{String(value)}</span>;
   }
+}
+
+// KR 详情递归渲染
+function KRDetailView({ kr, depth, accentColor }: { kr: any; depth: number; accentColor: string }) {
+  const k = normalizeKeyResult(kr) as any;
+  const hasChildren = !!(k.children && k.children.length);
+  const isInputOutput = k.type === '输入结果' || k.type === '输出结果';
+  // 父级聚合值
+  const progress = hasChildren
+    ? Math.round((k.children || []).reduce((s: number, c: any) => s + (Number(c.progress) || 0), 0) / (k.children || []).length)
+    : Number(k.progress) || 0;
+  const actualTime = hasChildren
+    ? (k.children || []).reduce((s: number, c: any) => s + (Number(c.actual_time) || 0), 0)
+    : Number(k.actual_time) || 0;
+  // estimated_time 不论 type 都汇总
+  const estimatedTime = hasChildren
+    ? (k.children || []).reduce((s: number, c: any) => s + (Number(c.estimated_time) || 0), 0)
+    : Number(k.estimated_time) || 0;
+  const done = hasChildren ? (k.children || []).every((c: any) => Number(c.progress) === 100) : Number(k.progress) === 100;
+
+  return (
+    <div className={depth > 0 ? 'ml-4 border-l-2 border-border/30 pl-3' : ''}>
+      <div className="flex items-center gap-2 flex-wrap">
+        <span className={`flex h-4 w-4 items-center justify-center rounded border-2 ${done ? 'border-emerald-500 bg-emerald-500 text-white' : 'border-muted-foreground/30'}`}>
+          {done && '✓'}
+        </span>
+        <span className={`text-[13px] ${done ? 'line-through text-muted-foreground' : 'text-foreground/85'}`}>{k.title}</span>
+        <span className="inline-block rounded-full px-1.5 py-0 text-[10px] font-medium border border-border/60 text-muted-foreground">{k.type}</span>
+      </div>
+      <div className="text-[11px] text-muted-foreground mt-0.5 ml-6">
+        {isInputOutput ? (
+          <span>有效时间：{actualTime}h{hasChildren && '（自动汇总）'} 预计：{estimatedTime}h{hasChildren && '（汇总）'}</span>
+        ) : (
+          <span>实际成果：{k.actual_result || '—'} 预计：{estimatedTime}h{hasChildren && '（汇总）'}</span>
+        )}
+      </div>
+      <div className="flex items-center gap-2 mt-1 ml-6">
+        <div className="h-1.5 flex-1 rounded-full bg-muted overflow-hidden">
+          <div className="h-full rounded-full transition-all" style={{ width: `${progress}%`, backgroundColor: accentColor }} />
+        </div>
+        <span className="text-[11px] font-bold" style={{ color: accentColor }}>{progress}%</span>
+      </div>
+      {hasChildren && (
+        <div className="mt-1.5 space-y-2">
+          {(k.children || []).map((child: any, i: number) => (
+            <KRDetailView key={i} kr={child} depth={depth + 1} accentColor={accentColor} />
+          ))}
+        </div>
+      )}
+    </div>
+  );
 }

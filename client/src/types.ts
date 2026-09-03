@@ -16,7 +16,7 @@ export type {
 
 // ========== Field Config ==========
 
-export type FieldType = 'text' | 'textarea' | 'select' | 'date' | 'number' | 'rating' | 'tags' | 'keyresults' | 'progress' | 'module-category' | 'cascader' | 'rich-content';
+export type FieldType = 'text' | 'textarea' | 'select' | 'date' | 'number' | 'rating' | 'tags' | 'keyresults' | 'progress' | 'module-category' | 'cascader' | 'rich-content' | 'image';
 
 export interface FieldConfig {
   key: string;
@@ -44,7 +44,7 @@ export const ACHIEVEMENT_MODULES = [
   { key: 'goals', name: '目标管理', icon: 'Target' },
   { key: 'health', name: '健康习惯', icon: 'Dumbbell' },
   { key: 'finance', name: '财务管理', icon: 'Wallet' },
-  { key: 'social', name: '社交人脉', icon: 'Users' },
+  { key: 'social', name: '其他产品', icon: 'Users' },
   { key: 'insights', name: '收获感悟', icon: 'Lightbulb' },
   { key: 'manual', name: '手动成就', icon: 'Trophy' },
 ];

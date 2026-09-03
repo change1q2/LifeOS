@@ -5,7 +5,12 @@ export const ContentBlockSchema = z.union([
 ]);
 export const KeyResultSchema = z.lazy(() => z.object({
     title: z.string(),
+    type: z.enum(['输入结果', '输出结果', '收获感悟']).optional(),
     done: z.boolean(),
+    progress: z.number().min(0).max(100).optional(),
+    estimated_time: z.number().optional(),
+    actual_time: z.number().optional(),
+    actual_result: z.string().optional(),
     children: z.array(KeyResultSchema).optional(),
 }));
 export const LearningSchema = z.object({
@@ -115,11 +120,14 @@ export const FinanceSchema = z.object({
 });
 export const SocialSchema = z.object({
     id: z.number().optional(),
-    name: z.string(),
-    relationship: z.string(),
-    category: z.string(),
-    last_contact: z.string(),
-    notes: z.string(),
+    product_name: z.string(),
+    link: z.string(),
+    image: z.string(),
+    category: z.string().optional(),
+    name: z.string().optional(),
+    relationship: z.string().optional(),
+    last_contact: z.string().optional(),
+    notes: z.string().optional(),
     created_at: z.string().optional(),
     updated_at: z.string().optional(),
 });
@@ -164,3 +172,20 @@ export const ToggleHabitParamsSchema = z.object({
     date: z.string(),
 });
 export const CreateLogSchema = HealthLogSchema.omit({ id: true, created_at: true, updated_at: true });
+export function normalizeKeyResult(kr) {
+    const type = kr?.type ?? '输出结果';
+    const progress = typeof kr?.progress === 'number' ? kr.progress : (kr?.done ? 100 : 0);
+    return {
+        title: kr?.title ?? '',
+        type,
+        done: kr?.done ?? false,
+        progress,
+        estimated_time: typeof kr?.estimated_time === 'number' ? kr.estimated_time : 0,
+        actual_time: typeof kr?.actual_time === 'number' ? kr.actual_time : 0,
+        actual_result: kr?.actual_result ?? '',
+        children: Array.isArray(kr?.children) ? kr.children.map(normalizeKeyResult) : undefined,
+    };
+}
+export function normalizeKeyResults(krs) {
+    return (krs || []).map(normalizeKeyResult);
+}

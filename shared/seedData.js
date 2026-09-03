@@ -32,9 +32,9 @@ export function getSeedData() {
             { id: 7, date: d(6), score: 5, emotions: ['兴奋', '自豪'], journal: '跑步突破了个人最好成绩！身体和心态都在变好。', created_at: d(6) },
         ],
         goals: [
-            { id: 1, title: '2026年读完24本书', category: '学习', deadline: '2026-12-31', key_results: [{ title: '每月读2本书', done: true }, { title: '建立读书笔记体系', done: true }, { title: '输出12篇读书笔记', done: false }], note: '阅读是投入产出比最高的自我投资。', created_at: d(60) },
-            { id: 2, title: '存款达到年度目标', category: '财务', deadline: '2026-12-31', key_results: [{ title: '月度储蓄率≥30%', done: true }, { title: '建立应急基金', done: false }, { title: '开始基金定投', done: true }], note: '财务自由是人生自由的基础。', created_at: d(60) },
-            { id: 3, title: '提升产品专业能力', category: '职业', deadline: '2026-09-30', key_results: [{ title: '完成产品训练营', done: false }, { title: '独立负责一个产品模块', done: true }, { title: '输出5篇产品方法论文章', done: false }], note: '持续精进，做有价值的产品。', created_at: d(60) },
+            { id: 1, title: '2026年读完24本书', category: '学习', deadline: '2026-12-31', key_results: [{ title: '每月读2本书', type: '输出结果', done: true, progress: 100, estimated_time: 0, actual_time: 0, actual_result: '' }, { title: '建立读书笔记体系', type: '输出结果', done: true, progress: 100, estimated_time: 0, actual_time: 0, actual_result: '' }, { title: '输出12篇读书笔记', type: '输出结果', done: false, progress: 0, estimated_time: 0, actual_time: 0, actual_result: '' }], note: '阅读是投入产出比最高的自我投资。', created_at: d(60) },
+            { id: 2, title: '存款达到年度目标', category: '财务', deadline: '2026-12-31', key_results: [{ title: '月度储蓄率≥30%', type: '输出结果', done: true, progress: 100, estimated_time: 0, actual_time: 0, actual_result: '' }, { title: '建立应急基金', type: '输出结果', done: false, progress: 0, estimated_time: 0, actual_time: 0, actual_result: '' }, { title: '开始基金定投', type: '输出结果', done: true, progress: 100, estimated_time: 0, actual_time: 0, actual_result: '' }], note: '财务自由是人生自由的基础。', created_at: d(60) },
+            { id: 3, title: '提升产品专业能力', category: '职业', deadline: '2026-09-30', key_results: [{ title: '完成产品训练营', type: '输出结果', done: false, progress: 0, estimated_time: 0, actual_time: 0, actual_result: '' }, { title: '独立负责一个产品模块', type: '输出结果', done: true, progress: 100, estimated_time: 0, actual_time: 0, actual_result: '' }, { title: '输出5篇产品方法论文章', type: '输出结果', done: false, progress: 0, estimated_time: 0, actual_time: 0, actual_result: '' }], note: '持续精进，做有价值的产品。', created_at: d(60) },
         ],
         health_habits: [
             { id: 1, habit_name: '每日阅读30分钟', frequency: '每日', created_at: d(14) },
@@ -64,9 +64,9 @@ export function getSeedData() {
             { id: 5, title: '摄影器材升级', category: '梦想基金', target_amount: 15000, current_amount: 4500, mood: 3, completion: 30, deadline: '2026-09-30', note: '一直想要的 Sony A7M4，攒到 30% 了，继续努力。', date: d(20), created_at: d(20) },
         ],
         social: [
-            { id: 1, name: '老王', relationship: '大学室友', category: '挚友', last_contact: d(3), notes: '最近在创业，做教育方向。可以多交流产品经验。', created_at: d(30) },
-            { id: 2, name: '李老师', relationship: '前领导', category: '导师', last_contact: d(15), notes: '产品启蒙导师，每隔一段时间聊聊收获很大。', created_at: d(60) },
-            { id: 3, name: '小张', relationship: '同事', category: '同事', last_contact: d(1), notes: '技术大牛，合作做项目很靠谱。', created_at: d(20) },
+            { id: 1, product_name: 'Notion', link: 'https://notion.so', image: '', category: '效率工具', created_at: d(30) },
+            { id: 2, product_name: 'Figma', link: 'https://figma.com', image: '', category: '设计工具', created_at: d(60) },
+            { id: 3, product_name: 'Linear', link: 'https://linear.app', image: '', category: '研发协作', created_at: d(20) },
         ],
         insights: [
             { id: 1, title: '焦虑的本质是对不确定性的恐惧', category: '反思', source: '反思', date: d(3), content: '发现每次焦虑都是因为想要控制无法控制的事情。真正的解法不是消除不确定性，而是提升自己应对不确定性的能力。行动本身就是最好的焦虑解药。', created_at: d(3) },

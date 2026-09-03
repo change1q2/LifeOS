@@ -64,7 +64,7 @@ function getTitleFromEntry(entry: any, moduleKey: string): string {
     case 'finance':
       return (entry as Finance).title;
     case 'social':
-      return (entry as Social).name;
+      return (entry as Social).product_name || (entry as Social).name || '';
     case 'insights':
       return (entry as Insight).title;
     case 'milestones':
