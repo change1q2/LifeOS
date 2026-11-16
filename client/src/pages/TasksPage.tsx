@@ -1,5 +1,6 @@
-import { useState, useMemo } from 'react';
-import { Plus, Trash2, Edit3, Calendar, Tag, Flag, FolderOpen, CheckCircle2, Circle, Clock, Archive } from 'lucide-react';
+import { useState, useMemo, useEffect } from 'react';
+import { useSearchParams } from 'react-router-dom';
+import { Plus, Trash2, Edit3, Calendar, Tag, Flag, FolderOpen, CheckCircle2, Circle, Clock, Archive, User } from 'lucide-react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useModuleData, useToast } from '../lib/hooks';
 import { MODULES } from '../config/modules';
@@ -95,9 +96,14 @@ function SortableTaskCard({ task, projects, onEdit, onDelete, onStatusChange }: 
                   <FolderOpen className="h-2.5 w-2.5 mr-0.5" />{project.name}
                 </Badge>
               )}
+              {task.assignee && (
+                <Badge className="text-[10px] bg-muted text-muted-foreground">
+                  <User className="h-2.5 w-2.5 mr-0.5" />{task.assignee}
+                </Badge>
+              )}
               {task.due_date && (
                 <span className="text-[10px] text-muted-foreground flex items-center gap-0.5">
-                  <Calendar className="h-2.5 w-2.5" />{formatDate(task.due_date)}
+                  <Calendar className="h-2.5 w-2.5" />{formatDate(task.due_date)}{task.due_time ? ` ${task.due_time}` : ''}
                 </span>
               )}
             </div>
@@ -204,6 +210,18 @@ export function TasksPage() {
   const [editing, setEditing] = useState<Task | null>(null);
   const [activeId, setActiveId] = useState<number | null>(null);
   const [filter, setFilter] = useState<string>('all');
+  const [assigneeFilter, setAssigneeFilter] = useState<string>('all');
+  const [searchParams] = useSearchParams();
+
+  // 支持从工作台/项目卡带参跳转：?project=id 预筛选，?new=1 自动打开新建表单
+  useEffect(() => {
+    const project = searchParams.get('project');
+    if (project) setFilter(project);
+    if (searchParams.get('new') === '1') {
+      setEditing(null);
+      setFormOpen(true);
+    }
+  }, [searchParams]);
 
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 8 } }),
@@ -211,6 +229,13 @@ export function TasksPage() {
   );
 
   // 动态字段：把项目列表注入 project_id 下拉（value 是 id 字符串，显示文案是项目名）
+  // 同时汇总所有项目成员作为 assignee 选项池（全局去重，简单可靠）
+  const allMembers = useMemo(() => {
+    const names = new Set<string>();
+    projects.forEach(p => (p.members || []).forEach((m: any) => { if (m.name) names.add(m.name); }));
+    return Array.from(names);
+  }, [projects]);
+
   const dynamicFields = useMemo<FieldConfig[]>(() => {
     return config.fields.map((f): FieldConfig => {
       if (f.key === 'project_id') {
@@ -223,15 +248,20 @@ export function TasksPage() {
           optionLabels,
         };
       }
+      if (f.key === 'assignee') {
+        return { ...f, options: allMembers };
+      }
       return f;
     });
-  }, [projects]);
+  }, [projects, allMembers]);
 
   const filteredTasks = useMemo(() => {
-    if (filter === 'all') return tasks;
-    if (filter === 'unassigned') return tasks.filter(t => !t.project_id);
-    return tasks.filter(t => t.project_id === Number(filter));
-  }, [tasks, filter]);
+    let list = tasks;
+    if (filter === 'unassigned') list = list.filter(t => !t.project_id);
+    else if (filter !== 'all') list = list.filter(t => t.project_id === Number(filter));
+    if (assigneeFilter !== 'all') list = list.filter(t => t.assignee === assigneeFilter);
+    return list;
+  }, [tasks, filter, assigneeFilter]);
 
   const handleAdd = () => {
     setEditing(null);
@@ -379,6 +409,16 @@ export function TasksPage() {
             {p.name}
           </button>
         ))}
+        {allMembers.length > 0 && (
+          <select
+            value={assigneeFilter}
+            onChange={e => setAssigneeFilter(e.target.value)}
+            className="ml-auto px-2.5 py-1.5 rounded-full text-xs font-medium bg-muted border-none outline-none cursor-pointer"
+          >
+            <option value="all">全部负责人</option>
+            {allMembers.map(name => <option key={name} value={name}>{name}</option>)}
+          </select>
+        )}
       </div>
 
       {/* Kanban Board */}

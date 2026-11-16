@@ -1,5 +1,6 @@
-import { useState, useMemo } from 'react';
-import { Plus, Trash2, Edit3, Calendar, FolderOpen, CheckCircle2, Circle, Clock, Pause, XCircle } from 'lucide-react';
+import { useState, useMemo, useEffect } from 'react';
+import { useSearchParams, useNavigate } from 'react-router-dom';
+import { Plus, Trash2, Edit3, Calendar, FolderOpen, CheckCircle2, Circle, Clock, Pause, XCircle, User, ListTodo } from 'lucide-react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useModuleData, useToast } from '../lib/hooks';
 import { MODULES } from '../config/modules';
@@ -29,6 +30,15 @@ export function ProjectsPage() {
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState<Project | null>(null);
   const [statusFilter, setStatusFilter] = useState<string>('all');
+  const [searchParams] = useSearchParams();
+  const navigate = useNavigate();
+
+  useEffect(() => {
+    if (searchParams.get('new') === '1') {
+      setEditing(null);
+      setFormOpen(true);
+    }
+  }, [searchParams]);
 
   const invalidate = () => {
     queryClient.invalidateQueries({ queryKey: ['projects'] });
@@ -214,6 +224,38 @@ export function ProjectsPage() {
                         style={{ width: `${percent}%`, backgroundColor: accent }}
                       />
                     </div>
+                  </div>
+
+                  {/* Members + 查看任务 */}
+                  <div className="mt-3 flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-1">
+                      {(p.members || []).length > 0 ? (
+                        <>
+                          {p.members!.slice(0, 4).map((m: any, i: number) => (
+                            <span
+                              key={i}
+                              title={`${m.name}${m.role ? ' · ' + m.role : ''}`}
+                              className="flex h-6 w-6 items-center justify-center rounded-full text-[10px] font-bold text-white ring-2 ring-card"
+                              style={{ backgroundColor: accent }}
+                            >
+                              {m.name?.slice(0, 1) || '?'}
+                            </span>
+                          ))}
+                          {p.members!.length > 4 && (
+                            <span className="text-[10px] text-muted-foreground">+{p.members!.length - 4}</span>
+                          )}
+                        </>
+                      ) : (
+                        <span className="text-[10px] text-muted-foreground flex items-center gap-0.5"><User className="h-3 w-3" />暂无成员</span>
+                      )}
+                    </div>
+                    <button
+                      onClick={() => navigate(`/tasks?project=${p.id}`)}
+                      className="text-[11px] font-medium px-2 py-1 rounded-md hover:bg-muted transition-colors flex items-center gap-1 cursor-pointer"
+                      style={{ color: accent }}
+                    >
+                      <ListTodo className="h-3.5 w-3.5" />查看任务
+                    </button>
                   </div>
                 </div>
               </Card>
