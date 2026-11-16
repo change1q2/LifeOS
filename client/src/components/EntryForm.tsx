@@ -9,7 +9,8 @@ import { cn } from '../lib/utils';
 import { Plus, X, ChevronDown, ChevronRight } from 'lucide-react';
 import { getModuleCategories } from '../config/modules';
 import { getRegionsForCategory, getCategoryRangeHint } from '../data/regions';
-import type { FieldConfig, ContentBlock } from '../types';
+import { api } from '../lib/api';
+import type { FieldConfig, ContentBlock, Member, Attachment } from '../types';
 
 interface EntryFormProps {
   open: boolean;
@@ -234,11 +235,16 @@ function KRRoW({ kr, depth, onChange, onRemove }: {
   );
 }
 
+interface MemberItem { name: string; role: string }
+
 export function EntryForm({ open, onClose, onSave, title, fields, initialData, accentColor = '#6366F1' }: EntryFormProps) {
   const [formData, setFormData] = useState<any>({});
   const [tags, setTags] = useState<string[]>([]);
   const [tagInput, setTagInput] = useState('');
   const [keyResults, setKeyResults] = useState<KRNode[]>([]);
+  const [members, setMembers] = useState<MemberItem[]>([]);
+  const [attachments, setAttachments] = useState<Attachment[]>([]);
+  const [uploading, setUploading] = useState(false);
 
   // 字段级错误信息:{ [fieldKey]: '提示文案' }
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -284,6 +290,10 @@ export function EntryForm({ open, onClose, onSave, title, fields, initialData, a
           // 兼容 key_results(服务端) 与 keyResults(客户端) 两种键
           const raw = initialData?.[f.key] ?? initialData?.key_results ?? [];
           setKeyResults(Array.isArray(raw) ? raw.map(normalizeKR) : []);
+        } else if (f.type === 'members') {
+          setMembers(Array.isArray(initialData?.[f.key]) ? initialData[f.key].map((m: any) => ({ name: m.name || '', role: m.role || '' })) : []);
+        } else if (f.type === 'files') {
+          setAttachments(Array.isArray(initialData?.[f.key]) ? initialData[f.key] : []);
         } else {
           data[f.key] = initialData?.[f.key] ?? (f.type === 'date' ? new Date().toISOString().split('T')[0] : '');
         }
@@ -337,6 +347,29 @@ export function EntryForm({ open, onClose, onSave, title, fields, initialData, a
     setKeyResults(prev => prev.filter((_, i) => i !== idx));
   };
 
+  const addMember = () => setMembers(prev => [...prev, { name: '', role: '' }]);
+  const updateMember = (idx: number, patch: Partial<MemberItem>) =>
+    setMembers(prev => prev.map((m, i) => i === idx ? { ...m, ...patch } : m));
+  const removeMember = (idx: number) => setMembers(prev => prev.filter((_, i) => i !== idx));
+
+  const handleFiles = async (fileList: FileList | null) => {
+    if (!fileList || fileList.length === 0) return;
+    setUploading(true);
+    try {
+      for (const file of Array.from(fileList)) {
+        const att = await api.uploadFile(file);
+        setAttachments(prev => [...prev, att]);
+      }
+      setToast('文件上传成功');
+    } catch (e) {
+      setToast('上传失败：' + (e as Error).message);
+    } finally {
+      setUploading(false);
+    }
+  };
+
+  const removeAttachment = (idx: number) => setAttachments(prev => prev.filter((_, i) => i !== idx));
+
   const handleSave = () => {
     // 1. 收集必填错误
     const newErrors: Record<string, string> = {};
@@ -366,6 +399,8 @@ export function EntryForm({ open, onClose, onSave, title, fields, initialData, a
     fields.forEach(f => {
       if (f.type === 'tags') data[f.key] = tags;
       if (f.type === 'keyresults') data[f.key] = keyResults.filter(kr => kr.title.trim());
+      if (f.type === 'members') data[f.key] = members.filter(m => m.name.trim());
+      if (f.type === 'files') data[f.key] = attachments;
     });
     onSave(data);
   };
@@ -471,6 +506,14 @@ export function EntryForm({ open, onClose, onSave, title, fields, initialData, a
             {f.type === 'date' && (
               <Input
                 type="date"
+                value={formData[f.key] || ''}
+                onChange={e => setField(f.key, e.target.value)}
+              />
+            )}
+
+            {f.type === 'time' && (
+              <Input
+                type="time"
                 value={formData[f.key] || ''}
                 onChange={e => setField(f.key, e.target.value)}
               />
@@ -610,6 +653,56 @@ export function EntryForm({ open, onClose, onSave, title, fields, initialData, a
                 }} />
                 <Input value={formData[f.key]?.startsWith('data:') ? '' : (formData[f.key] || '')} onChange={e => setField(f.key, e.target.value)} placeholder="或粘贴图片链接 https://..." />
                 {formData[f.key] && <button type="button" onClick={() => setField(f.key, '')} className="text-xs text-destructive">移除图片</button>}
+              </div>
+            )}
+
+            {f.type === 'members' && (
+              <div className="space-y-2">
+                {members.map((m, i) => (
+                  <div key={i} className="flex items-center gap-2">
+                    <Input
+                      value={m.name}
+                      onChange={e => updateMember(i, { name: e.target.value })}
+                      placeholder="成员姓名"
+                      className="flex-1"
+                    />
+                    <Input
+                      value={m.role}
+                      onChange={e => updateMember(i, { role: e.target.value })}
+                      placeholder="角色，如 负责人/设计"
+                      className="flex-1"
+                    />
+                    <button type="button" onClick={() => removeMember(i)} className="text-muted-foreground hover:text-destructive p-1 cursor-pointer" title="移除成员">
+                      <X className="h-4 w-4" />
+                    </button>
+                  </div>
+                ))}
+                <Button variant="outline" size="sm" onClick={addMember}>
+                  <Plus className="h-3 w-3" /> 添加成员
+                </Button>
+              </div>
+            )}
+
+            {f.type === 'files' && (
+              <div className="space-y-2">
+                {attachments.length > 0 && (
+                  <div className="space-y-1">
+                    {attachments.map((att, i) => (
+                      <div key={i} className="flex items-center gap-2 rounded-md border border-border bg-muted/30 px-2 py-1.5 text-xs">
+                        <span className="flex-1 truncate">{att.name}</span>
+                        <span className="text-muted-foreground">{(att.size / 1024).toFixed(0)} KB</span>
+                        <button type="button" onClick={() => removeAttachment(i)} className="text-muted-foreground hover:text-destructive cursor-pointer" title="移除附件">
+                          <X className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+                <label className="inline-flex items-center gap-1.5 rounded-md border border-dashed border-input px-3 py-2 text-xs text-muted-foreground hover:border-primary hover:text-primary cursor-pointer">
+                  <Plus className="h-3.5 w-3.5" />
+                  {uploading ? '上传中...' : '选择文件上传（PDF/Word/Excel/PPT/图片，≤20MB）'}
+                  <input type="file" multiple className="hidden" disabled={uploading} onChange={e => { handleFiles(e.target.files); e.target.value = ''; }} />
+                </label>
               </div>
             )}
             {errors[f.key] && (

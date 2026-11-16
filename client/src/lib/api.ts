@@ -403,6 +403,40 @@ export const api = {
     );
   },
 
+  // 文件上传（不走 request()，不能设 Content-Type，浏览器自动加 multipart boundary）
+  uploadFile: async (file: File): Promise<{ name: string; stored_name: string; url: string; size: number; mime: string; uploaded_at: string }> => {
+    if (await ensureMode() === false) {
+      throw new Error('本地模式不支持文件上传，请连接服务器后重试');
+    }
+    const fd = new FormData();
+    fd.append('file', file);
+    const token = getToken();
+    const headers: Record<string, string> = {};
+    if (token) headers['Authorization'] = `Bearer ${token}`;
+    const res = await fetch(`${getBase()}/uploads`, { method: 'POST', headers, body: fd });
+    const text = await res.text();
+    const contentType = res.headers.get('content-type') || '';
+    if (!res.ok) {
+      let msg = `上传失败: ${res.status}`;
+      if (text && contentType.includes('application/json')) {
+        try { const d = JSON.parse(text); msg = d.error || d.message || msg; } catch {}
+      }
+      throw new Error(msg);
+    }
+    return JSON.parse(text);
+  },
+
+  // 带鉴权下载文件为 Blob（图片标签/普通 a 标签带不了 token）
+  fetchFile: async (url: string): Promise<Blob> => {
+    const token = getToken();
+    const headers: Record<string, string> = {};
+    if (token) headers['Authorization'] = `Bearer ${token}`;
+    const fullUrl = url.startsWith('http') ? url : `${getBase().replace(/\/api$/, '')}${url}`;
+    const res = await fetch(fullUrl, { headers });
+    if (!res.ok) throw new Error(`下载失败: ${res.status}`);
+    return res.blob();
+  },
+
   exportAll: () => storageApi.exportAll(),
   importAll: (data: any) => { storageApi.importAll(data); resetMode(); },
   resetData: () => { storageApi.reset(); resetMode(); },

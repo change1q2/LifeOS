@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { Plus, Trash2, Edit3, GripVertical, Eye, Phone, Lightbulb, BookOpen, Plane, Moon, Target, Dumbbell, Wallet, Handshake, Trophy, Flag, type LucideIcon } from 'lucide-react';
+import { useState, useMemo } from 'react';
+import { Plus, Trash2, Edit3, GripVertical, Eye, Phone, Lightbulb, BookOpen, Plane, Moon, Target, Dumbbell, Wallet, Handshake, Trophy, Flag, Paperclip, type LucideIcon } from 'lucide-react';
 import { useModuleData, useToast } from '../lib/hooks';
 import { MODULES } from '../config/modules';
 import { EntryForm } from '../components/EntryForm';
@@ -33,10 +33,18 @@ interface GenericListPageProps {
 export function GenericListPage({ module, categoryConfig }: GenericListPageProps) {
   const config = MODULES[module];
   const { data, loading, create, update, delete: deleteItem } = useModuleData<any>(module);
+  const { data: projects } = useModuleData<any>('projects');
   const { show, ToastEl } = useToast();
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState<any>(null);
   const [detailItem, setDetailItem] = useState<any>(null);
+
+  // 项目名映射，用于卡片显示关联项目
+  const projectNameMap = useMemo(() => {
+    const map: Record<number, string> = {};
+    projects.forEach(p => { map[p.id] = p.name; });
+    return map;
+  }, [projects]);
 
   // Category tree hook — 必须无条件调用以遵守 React Hooks 规则
   // （从 /insights 切到 /social 时若 hook 数量变化会触发 React error #300）
@@ -47,10 +55,17 @@ export function GenericListPage({ module, categoryConfig }: GenericListPageProps
   const filtered = catMgrEnabled ? catMgr.getFilteredData(data) : data;
   const catCounts = catMgrEnabled ? catMgr.getCategoryCounts(data) : null;
 
-  // Dynamic fields: inject dynamicCategories for select fields
+  // Dynamic fields: inject dynamicCategories / project list for select fields
   const dynamicFields = config.fields.map(f => {
     if (f.type === 'select' && f.dynamicCategories && catMgrEnabled) {
       return { ...f, options: catMgr.categories };
+    }
+    if (f.key === 'project_id') {
+      return {
+        ...f,
+        options: projects.map(p => String(p.id)),
+        optionLabels: Object.fromEntries(projects.map(p => [String(p.id), p.name])),
+      };
     }
     return f;
   });
@@ -64,11 +79,15 @@ export function GenericListPage({ module, categoryConfig }: GenericListPageProps
   const handleEdit = (item: any) => { setEditing(item); setFormOpen(true); };
 
   const handleSave = (formData: any) => {
+    const data = { ...formData };
+    if ('project_id' in data) {
+      data.project_id = data.project_id ? Number(data.project_id) : null;
+    }
     if (editing) {
-      update(editing.id, formData);
+      update(editing.id, data);
       show('更新成功！');
     } else {
-      create(formData);
+      create(data);
       show('记录成功！🎉');
     }
     setFormOpen(false);
@@ -232,6 +251,16 @@ export function GenericListPage({ module, categoryConfig }: GenericListPageProps
                 </div>
                 <div className="mt-2">
                   {renderBody(module, item)}
+                  {(module === 'resources' || module === 'reviews') && (
+                    <div className="mt-1.5 flex flex-wrap items-center gap-2 text-[11px] text-muted-foreground">
+                      {item.project_id && projectNameMap[item.project_id] && (
+                        <span className="rounded bg-muted px-1.5 py-0.5">📁 {projectNameMap[item.project_id]}</span>
+                      )}
+                      {Array.isArray(item.attachments) && item.attachments.length > 0 && (
+                        <span className="flex items-center gap-0.5"><Paperclip className="h-3 w-3" /> {item.attachments.length} 个文件</span>
+                      )}
+                    </div>
+                  )}
                 </div>
                 <div className="mt-3 flex items-center justify-between border-t border-border/50 pt-2.5">
                   {renderFooter(module, item)}

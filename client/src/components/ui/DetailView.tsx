@@ -1,8 +1,9 @@
 import { useEffect } from 'react';
-import { X } from 'lucide-react';
-import type { ContentBlock, FieldConfig } from '../../types';
+import { X, FileText, Download } from 'lucide-react';
+import type { ContentBlock, FieldConfig, Attachment, Member } from '../../types';
 import { RatingDisplay } from './Rating';
 import { formatDate } from '../../lib/utils';
+import { api } from '../../lib/api';
 import { normalizeKeyResult } from '@shared/schemas';
 
 interface DetailViewProps {
@@ -210,6 +211,8 @@ function isFieldEmpty(type: string, value: any): boolean {
   if (value === undefined || value === null || value === '') return true;
   if (type === 'image') return !value;
   if (type === 'tags' && Array.isArray(value) && value.length === 0) return true;
+  if (type === 'files' && Array.isArray(value) && value.length === 0) return true;
+  if (type === 'members' && Array.isArray(value) && value.length === 0) return true;
   if (type === 'keyresults' && Array.isArray(value) && value.length === 0) return true;
   if (type === 'rating' && (value === 0 || value === '0')) return true;
   if (type === 'number' && value === 0) return true;
@@ -234,6 +237,47 @@ function FieldValueRenderer({ type, value, field, accentColor }: { type: string;
       return <span className="text-[15px] font-semibold text-foreground">{String(value)}</span>;
     case 'date':
       return <span className="text-[15px] text-foreground/90">{formatDate(value)}</span>;
+    case 'time':
+      return <span className="text-[15px] text-foreground/90">{String(value)}</span>;
+    case 'members':
+      return (
+        <div className="flex flex-wrap gap-1.5">
+          {(value as Member[]).map((m, i) => (
+            <span key={i} className="inline-flex items-center gap-1 rounded-full bg-sky-100 dark:bg-sky-900/30 text-sky-700 dark:text-sky-300 px-2.5 py-0.5 text-[12px] font-medium">
+              {m.name}{m.role && <span className="opacity-70">· {m.role}</span>}
+            </span>
+          ))}
+        </div>
+      );
+    case 'files':
+      return (
+        <div className="space-y-1.5">
+          {(value as Attachment[]).map((att, i) => (
+            <button
+              key={i}
+              onClick={async (e) => {
+                const btn = e.currentTarget;
+                btn.disabled = true;
+                try {
+                  const blob = await api.fetchFile(att.url);
+                  const objUrl = URL.createObjectURL(blob);
+                  const a = document.createElement('a');
+                  a.href = objUrl; a.download = att.name;
+                  document.body.appendChild(a); a.click();
+                  document.body.removeChild(a);
+                  setTimeout(() => URL.revokeObjectURL(objUrl), 1000);
+                } finally { btn.disabled = false; }
+              }}
+              className="flex w-full items-center gap-2 rounded-md border border-border/60 bg-background px-3 py-2 text-left text-[13px] hover:border-primary transition-colors cursor-pointer"
+            >
+              <FileText className="h-4 w-4 text-primary shrink-0" />
+              <span className="flex-1 truncate">{att.name}</span>
+              <span className="text-[11px] text-muted-foreground">{(att.size / 1024).toFixed(0)} KB</span>
+              <Download className="h-3.5 w-3.5 text-muted-foreground" />
+            </button>
+          ))}
+        </div>
+      );
     case 'image':
       return <img src={String(value)} alt="" className="w-full rounded-lg border border-border/50" />;
     case 'tags':
