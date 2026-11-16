@@ -14,6 +14,8 @@ import { AchievementsPage } from './pages/AchievementsPage';
 import { FinancePage } from './pages/FinancePage';
 import { MilestonesPage } from './pages/MilestonesPage';
 import { DownloadPage } from './pages/DownloadPage';
+import { TasksPage } from './pages/TasksPage';
+import { ProjectsPage } from './pages/ProjectsPage';
 
 function ProtectedRoute({ children }: { children: React.ReactNode }) {
   const { user, loading } = useAuth();
@@ -50,6 +52,28 @@ function Layout() {
           <Route path="/health" element={<HealthPage />} />
           <Route path="/finance" element={<FinancePage />} />
           <Route path="/download" element={<DownloadPage />} />
+          <Route path="/tasks" element={<TasksPage />} />
+          <Route path="/projects" element={<ProjectsPage />} />
+          <Route path="/resources" element={<GenericListPage module="resources" categoryConfig={{
+            storageKey: 'lifeos_resource_categories',
+            defaults: ['书籍', '工具', '文档', '视频', '文章', '网站', '其他'],
+            fallbackCategory: '其他',
+            icons: ['📚', '🛠️', '📄', '🎬', '📰', '🌐', '📦'],
+            allIcon: '📁',
+            moduleName: 'resources',
+            dialogTitle: '管理资料分类',
+            sectionTitle: '资料分类',
+          }} />} />
+          <Route path="/reviews" element={<GenericListPage module="reviews" categoryConfig={{
+            storageKey: 'lifeos_review_categories',
+            defaults: ['周复盘', '月复盘', '季度复盘', '年度复盘', '项目复盘'],
+            fallbackCategory: '周复盘',
+            icons: ['🗓️', '📅', '📈', '🎯', '🔍'],
+            allIcon: '🔄',
+            moduleName: 'reviews',
+            dialogTitle: '管理复盘类型',
+            sectionTitle: '复盘类型',
+          }} />} />
           <Route path="/social" element={<GenericListPage module="social" />} />
           <Route path="/insights" element={<GenericListPage module="insights" categoryConfig={{
             storageKey: 'lifeos_insight_categories',

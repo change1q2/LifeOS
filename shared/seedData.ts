@@ -11,6 +11,10 @@ export interface SeedData {
   social: any[];
   insights: any[];
   milestones: any[];
+  tasks: any[];
+  projects: any[];
+  resources: any[];
+  reviews: any[];
   [key: string]: any[] | { habit_id: number; date: string }[];
 }
 
@@ -96,6 +100,30 @@ export function getSeedData(): SeedData {
       { id: 4, title: '年度阅读目标', category: '学习', target_date: '2026-12-31', completed: false, description: '全年读完24本书', progress: 50, related_module: 'goals', related_id: 1, priority: 2, created_at: d(60) },
       { id: 5, title: '坚持跑步365天', category: '健康', target_date: '2026-06-15', completed: true, completion_date: d(15), description: '连续跑步365天，每天3公里以上', progress: 100, related_module: 'health', priority: 3, created_at: d(380) },
       { id: 6, title: '存款突破10万', category: '财务', target_date: '2026-12-31', completed: false, description: '个人存款达到10万元', progress: 75, related_module: 'finance', priority: 1, created_at: d(90) },
+    ],
+    tasks: [
+      { id: 1, title: '完成产品需求文档', description: '撰写 LifeOS 2.0 的产品需求文档，包括功能定义和用户故事', status: 'in_progress', priority: 'high', project_id: 1, due_date: '2026-03-15', tags: ['文档', '产品'], created_at: d(3) },
+      { id: 2, title: '设计数据库架构', description: '规划新模块的数据表结构和关联关系', status: 'done', priority: 'high', project_id: 1, due_date: '2026-03-10', tags: ['技术', '设计'], completed_at: d(2), created_at: d(5) },
+      { id: 3, title: '学习 React 19 新特性', description: '研究 React Compiler 和 Server Components', status: 'todo', priority: 'medium', project_id: 2, due_date: '2026-03-20', tags: ['学习'], created_at: d(1) },
+      { id: 4, title: '整理读书笔记', description: '把最近读的 3 本书的笔记整理到知识库', status: 'todo', priority: 'low', project_id: null, due_date: '2026-03-25', tags: ['整理'], created_at: d(0) },
+      { id: 5, title: '月度财务复盘', description: '分析上月支出，优化预算分配', status: 'in_progress', priority: 'medium', project_id: 3, due_date: '2026-03-31', tags: ['财务', '复盘'], created_at: d(2) },
+    ],
+    projects: [
+      { id: 1, name: 'LifeOS 2.0 升级', description: '重构个人生活管理系统，增加任务管理和项目追踪功能', status: 'active', start_date: d(14), deadline: '2026-06-30', color: '#8B5CF6', created_at: d(14) },
+      { id: 2, name: '前端技能提升', description: '系统学习 React、TypeScript 和现代前端工程化', status: 'active', start_date: d(30), deadline: '2026-12-31', color: '#0EA5E9', created_at: d(30) },
+      { id: 3, name: '个人财务管理', description: '建立完善的个人财务追踪和预算体系', status: 'active', start_date: d(60), deadline: '2026-12-31', color: '#10B981', created_at: d(60) },
+      { id: 4, name: '健康生活计划', description: '建立规律的运动和饮食习惯', status: 'completed', start_date: d(90), deadline: d(30), color: '#F97316', created_at: d(90) },
+    ],
+    resources: [
+      { id: 1, title: '《高效能人士的七个习惯》', category: '书籍', type: '个人成长', url: 'https://book.douban.com/subject/5325610/', description: '经典自我管理书籍，介绍了积极主动、以终为始等七个习惯', rating: 5, created_at: d(20) },
+      { id: 2, title: 'Notion 官方模板库', category: '工具', type: '效率', url: 'https://www.notion.com/templates', description: '丰富的项目管理、笔记、生活规划模板', rating: 4, created_at: d(15) },
+      { id: 3, title: 'React 官方文档', category: '文档', type: '技术', url: 'https://react.dev', description: '最新的 React 官方文档，包含 hooks 和并发特性', rating: 5, created_at: d(10) },
+      { id: 4, title: '一席演讲：时间的朋友', category: '视频', type: '思维', url: '', description: '关于时间管理和人生规划的精彩演讲', rating: 4, created_at: d(7) },
+    ],
+    reviews: [
+      { id: 1, title: '2026年2月复盘', category: '月度复盘', period: '2026年2月', summary: '本月完成了 LifeOS 的基础架构搭建，阅读完成 2 本书，跑步 15 次', achievements: '提前完成产品原型设计；建立每日写作习惯', improvements: '睡眠质量有待提升；学习计划执行率只有 60%', next_actions: '优化作息时间；将大目标分解为每周可执行任务', created_at: d(5) },
+      { id: 2, title: '项目里程碑复盘', category: '项目复盘', period: 'LifeOS 1.0', summary: '历时 3 个月完成从设计到上线的全过程', achievements: '按时交付核心功能；用户反馈积极', improvements: '测试覆盖率不足；文档更新滞后', next_actions: '建立自动化测试流程；每周更新文档', created_at: d(10) },
+      { id: 3, title: '本周工作复盘', category: '周度复盘', period: '2026年第9周', summary: '专注完成核心功能开发，周末完成了家庭日', achievements: '完成 3 个主要功能模块；与家人深度沟通', improvements: '工作时长偏长，需要更好平衡', next_actions: '设定每日工作截止时间；增加午休', created_at: d(1) },
     ],
   };
 }

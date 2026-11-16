@@ -2,7 +2,9 @@ import { storageApi } from './storage';
 
 // ============ 服务器地址配置 ============
 const SERVER_URL_KEY = 'lifeos_server_url';
-const DEFAULT_MOBILE_SERVER = 'http://119.28.189.98:8080';
+// 构建期可通过 VITE_DEFAULT_MOBILE_SERVER 覆盖默认服务器（本地模拟时指向本机后端）
+const BUILD_SERVER = (import.meta as any).env?.VITE_DEFAULT_MOBILE_SERVER as string | undefined;
+const DEFAULT_MOBILE_SERVER = BUILD_SERVER || 'http://119.28.189.98:8080';
 
 function isMobileEnv(): boolean {
   if (typeof window === 'undefined') return false;

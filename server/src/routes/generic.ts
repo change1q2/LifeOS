@@ -4,7 +4,7 @@ import { authMiddleware, AuthenticatedRequest } from '../middleware/auth.js';
 
 const router = Router();
 
-const simpleTables = ['learning', 'travel', 'achievements', 'mood', 'finance', 'social', 'insights', 'milestones'];
+const simpleTables = ['learning', 'travel', 'achievements', 'mood', 'finance', 'social', 'insights', 'milestones', 'tasks', 'projects', 'resources', 'reviews'];
 
 simpleTables.forEach(table => {
   router.get(`/api/${table}`, authMiddleware, async (req: AuthenticatedRequest, res) => {

@@ -12,6 +12,10 @@ export type {
   Social,
   Insight,
   Milestone,
+  Task,
+  Project,
+  Resource,
+  Review,
 } from '@shared/schemas';
 
 // ========== Field Config ==========
@@ -23,6 +27,8 @@ export interface FieldConfig {
   label: string;
   type: FieldType;
   options?: string[];
+  /** 可选：把 option 的值映射为显示文案，如 { todo: '待办' } */
+  optionLabels?: Record<string, string>;
   required?: boolean;
   placeholder?: string;
   dependsOn?: string; // field key this select depends on (for dynamic options)
@@ -46,5 +52,9 @@ export const ACHIEVEMENT_MODULES = [
   { key: 'finance', name: '财务管理', icon: 'Wallet' },
   { key: 'social', name: '其他产品', icon: 'Users' },
   { key: 'insights', name: '收获感悟', icon: 'Lightbulb' },
+  { key: 'tasks', name: '任务管理', icon: 'CheckSquare' },
+  { key: 'projects', name: '项目推进', icon: 'BarChart3' },
+  { key: 'resources', name: '资料中心', icon: 'FolderOpen' },
+  { key: 'reviews', name: '成果复盘', icon: 'RefreshCw' },
   { key: 'manual', name: '手动成就', icon: 'Trophy' },
 ];

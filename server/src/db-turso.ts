@@ -2,7 +2,7 @@ import { createClient, type Client } from '@libsql/client';
 import { getSeedData } from '@shared/seedData';
 import bcrypt from 'bcryptjs';
 
-const TABLE_NAMES = ['learning', 'travel', 'achievements', 'mood', 'goals', 'health_habits', 'habit_records', 'health_logs', 'finance', 'social', 'insights', 'milestones'];
+const TABLE_NAMES = ['learning', 'travel', 'achievements', 'mood', 'goals', 'health_habits', 'habit_records', 'health_logs', 'finance', 'social', 'insights', 'milestones', 'tasks', 'projects', 'resources', 'reviews'];
 
 interface User { id: number; username: string; email: string; phone: string; password_hash: string; created_at: string; }
 interface Database { users: User[]; tables: Record<string, any[]>; nextId: Record<string, number>; }

@@ -170,6 +170,57 @@ export const MilestoneSchema = z.object({
   updated_at: z.string().optional(),
 });
 
+export const TaskSchema = z.object({
+  id: z.number().optional(),
+  title: z.string(),
+  description: z.string(),
+  status: z.enum(['todo', 'in_progress', 'done', 'archived']),
+  priority: z.enum(['low', 'medium', 'high']),
+  project_id: z.number().nullable(),
+  due_date: z.string(),
+  tags: z.string().array().optional(),
+  completed_at: z.string().optional(),
+  created_at: z.string().optional(),
+  updated_at: z.string().optional(),
+});
+
+export const ProjectSchema = z.object({
+  id: z.number().optional(),
+  name: z.string(),
+  description: z.string(),
+  status: z.enum(['planning', 'active', 'paused', 'completed', 'cancelled']),
+  start_date: z.string(),
+  deadline: z.string(),
+  color: z.string().optional(),
+  created_at: z.string().optional(),
+  updated_at: z.string().optional(),
+});
+
+export const ResourceSchema = z.object({
+  id: z.number().optional(),
+  title: z.string(),
+  category: z.string(),
+  type: z.string(),
+  url: z.string(),
+  description: z.string(),
+  rating: z.number(),
+  created_at: z.string().optional(),
+  updated_at: z.string().optional(),
+});
+
+export const ReviewSchema = z.object({
+  id: z.number().optional(),
+  title: z.string(),
+  category: z.string(),
+  period: z.string(),
+  summary: z.string(),
+  achievements: z.string(),
+  improvements: z.string(),
+  next_actions: z.string(),
+  created_at: z.string().optional(),
+  updated_at: z.string().optional(),
+});
+
 export const CreateGoalSchema = GoalSchema.omit({ id: true, created_at: true, updated_at: true }).extend({
   keyResults: KeyResultSchema.array().optional(),
 });
@@ -205,6 +256,10 @@ export type Finance = z.infer<typeof FinanceSchema>;
 export type Social = z.infer<typeof SocialSchema>;
 export type Insight = z.infer<typeof InsightSchema>;
 export type Milestone = z.infer<typeof MilestoneSchema>;
+export type Task = z.infer<typeof TaskSchema>;
+export type Project = z.infer<typeof ProjectSchema>;
+export type Resource = z.infer<typeof ResourceSchema>;
+export type Review = z.infer<typeof ReviewSchema>;
 
 export function normalizeKeyResult(kr: any): KeyResult {
   const type = kr?.type ?? '输出结果';

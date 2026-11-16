@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  LifeOS 支持用户手动填写任意 HTTP(S) 后端地址（常见于局域网内的 http://192.168.x.x:3001），
+  因此允许明文流量，否则 Android 9+ (API 28) 会直接拦截这些请求。
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true">
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
+</network-security-config>

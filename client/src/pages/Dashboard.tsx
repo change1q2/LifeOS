@@ -4,7 +4,7 @@ import { api } from '../lib/api';
 import { Card, CardHeader, CardTitle } from '../components/ui/Card';
 import { SIDEBAR_ITEMS } from '../config/modules';
 import { formatDate, badgeColor } from '../lib/utils';
-import type { Learning, Travel, Achievement, Mood, Goal, Finance, Insight, Social } from '../types';
+import type { Learning, Travel, Achievement, Mood, Goal, Finance, Insight, Social, Task, Project, Resource, Review } from '../types';
 import { Calendar } from 'lucide-react';
 
 const ICON_MAP: Record<string, string> = {
@@ -29,7 +29,7 @@ export function Dashboard() {
 
   useEffect(() => {
     (async () => {
-      const [learning, travel, achievements, mood, goalsData, finance, insights, social] = await Promise.all([
+      const [learning, travel, achievements, mood, goalsData, finance, insights, social, tasksData, projectsData, resourcesData, reviewsData] = await Promise.all([
         api.list<Learning>('learning'),
         api.list<Travel>('travel'),
         api.list<Achievement>('achievements'),
@@ -38,6 +38,10 @@ export function Dashboard() {
         api.list<Finance>('finance'),
         api.list<Insight>('insights'),
         api.list<Social>('social'),
+        api.list<Task>('tasks'),
+        api.list<Project>('projects'),
+        api.list<Resource>('resources'),
+        api.list<Review>('reviews'),
       ]);
 
       setStats({
@@ -48,6 +52,12 @@ export function Dashboard() {
         health: 0, // placeholder
         insights: insights.length,
         social: social.length,
+        // 任务：未完成的数量（待办 + 进行中）
+        tasks: tasksData.filter(t => t.status === 'todo' || t.status === 'in_progress').length,
+        // 项目：进行中的数量
+        projects: projectsData.filter(p => p.status === 'active').length,
+        resources: resourcesData.length,
+        reviews: reviewsData.length,
       });
 
       const moduleMap: Record<string, { name: string; color: string }> = {
@@ -106,6 +116,10 @@ export function Dashboard() {
     { icon: '🎯', label: '进行中目标', value: stats.goals || 0, color: '#10B981', module: 'goals' },
     { icon: '💡', label: '收获感悟', value: stats.insights || 0, color: '#F43F5E', module: 'insights' },
     { icon: '🤝', label: '其他产品', value: stats.social || 0, color: '#06B6D4', module: 'social' },
+    { icon: '✅', label: '未完成任务', value: stats.tasks || 0, color: '#8B5CF6', module: 'tasks' },
+    { icon: '📊', label: '进行中项目', value: stats.projects || 0, color: '#F97316', module: 'projects' },
+    { icon: '📁', label: '资料收藏', value: stats.resources || 0, color: '#06B6D4', module: 'resources' },
+    { icon: '🔄', label: '复盘记录', value: stats.reviews || 0, color: '#EC4899', module: 'reviews' },
   ];
 
   // Mood heatmap (last 14 days)
