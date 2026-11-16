@@ -1,4 +1,5 @@
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useEffect } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { Plus, Trash2, Edit3, GripVertical, Eye, Phone, Lightbulb, BookOpen, Plane, Moon, Target, Dumbbell, Wallet, Handshake, Trophy, Flag, Paperclip, type LucideIcon } from 'lucide-react';
 import { useModuleData, useToast } from '../lib/hooks';
 import { MODULES } from '../config/modules';
@@ -9,7 +10,9 @@ import { Badge } from '../components/ui/Badge';
 import { Dialog } from '../components/ui/Dialog';
 import { Input } from '../components/ui/Input';
 import { DetailView } from '../components/ui/DetailView';
+import { SearchInput } from '../components/ui/SearchInput';
 import { formatDate, formatDateFull, badgeColor } from '../lib/utils';
+import { searchItems, TEXT_FIELDS } from '../lib/search';
 import { useCategoryManager, type CategoryConfig } from '../lib/useCategoryManager';
 
 const ICON_MAP: Record<string, LucideIcon> = {
@@ -38,6 +41,15 @@ export function GenericListPage({ module, categoryConfig }: GenericListPageProps
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState<any>(null);
   const [detailItem, setDetailItem] = useState<any>(null);
+  const [q, setQ] = useState('');
+  const [searchParams] = useSearchParams();
+
+  useEffect(() => {
+    if (searchParams.get('new') === '1') {
+      setEditing(null);
+      setFormOpen(true);
+    }
+  }, [searchParams]);
 
   // 项目名映射，用于卡片显示关联项目
   const projectNameMap = useMemo(() => {
@@ -52,7 +64,8 @@ export function GenericListPage({ module, categoryConfig }: GenericListPageProps
   // 当未提供 categoryConfig 时，catMgr 的所有方法都是 no-op，categories 为空
   const catMgrEnabled = !!categoryConfig;
 
-  const filtered = catMgrEnabled ? catMgr.getFilteredData(data) : data;
+  const baseFiltered = catMgrEnabled ? catMgr.getFilteredData(data) : data;
+  const filtered = q.trim() ? searchItems(baseFiltered, q, TEXT_FIELDS) : baseFiltered;
   const catCounts = catMgrEnabled ? catMgr.getCategoryCounts(data) : null;
 
   // Dynamic fields: inject dynamicCategories / project list for select fields
@@ -117,6 +130,13 @@ export function GenericListPage({ module, categoryConfig }: GenericListPageProps
           <Plus className="h-4 w-4" /> 添加记录
         </Button>
       </div>
+
+      {/* Search */}
+      {catMgrEnabled && (
+        <div className="mb-5 max-w-md">
+          <SearchInput value={q} onChange={setQ} placeholder={`搜索${config.name}...`} />
+        </div>
+      )}
 
       {/* Category Tree (if configured) */}
       {catMgrEnabled && catMgr.config && (

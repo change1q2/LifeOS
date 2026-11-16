@@ -21,6 +21,66 @@ export function todayStr(): string {
   return new Date().toISOString().split('T')[0];
 }
 
+/** 本地时区的 YYYY-MM-DD（避免 UTC 导致跨日偏差） */
+export function localDateStr(d: Date = new Date()): string {
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
+/** 相对日期文案：今天 14:20 / 昨天 18:30 / 3天前 / 11月2日 */
+export function relativeTime(iso?: string): string {
+  if (!iso) return '';
+  const d = new Date(iso);
+  if (isNaN(d.getTime())) return '';
+  const hhmm = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+  const today = localDateStr();
+  const y = new Date(); y.setDate(y.getDate() - 1);
+  const yesterday = localDateStr(y);
+  const datePart = localDateStr(d);
+  if (datePart === today) return `今天 ${hhmm}`;
+  if (datePart === yesterday) return `昨天 ${hhmm}`;
+  const diffDays = Math.round((new Date(today).getTime() - new Date(datePart).getTime()) / 86400000);
+  if (diffDays > 1 && diffDays < 7) return `${diffDays}天前`;
+  if (diffDays < 0 && diffDays > -7) return `${-diffDays}天后`;
+  return formatDate(iso);
+}
+
+/** 任务截止相对文案：今天 / 明天 / 昨天 / N天后 / N天前 / 11月2日 */
+export function dueDateLabel(dateStr?: string): string {
+  if (!dateStr) return '';
+  const today = localDateStr();
+  const t = new Date(today).getTime();
+  const d = new Date(dateStr).getTime();
+  if (isNaN(d)) return dateStr;
+  const diff = Math.round((d - t) / 86400000);
+  if (diff === 0) return '今天';
+  if (diff === 1) return '明天';
+  if (diff === -1) return '昨天';
+  if (diff > 1) return `${diff}天后`;
+  if (diff < -1) return `${-diff}天前`;
+  return formatDate(dateStr);
+}
+
+/** 获取本周一的本地日期字符串 */
+export function weekStart(date: Date = new Date()): string {
+  const d = new Date(date);
+  const day = d.getDay(); // 0=周日
+  const diff = day === 0 ? -6 : 1 - day;
+  d.setDate(d.getDate() + diff);
+  return localDateStr(d);
+}
+
+/** 获取上周一的本地日期字符串 */
+export function lastWeekStart(date: Date = new Date()): string {
+  const d = new Date(date);
+  const day = d.getDay();
+  const diff = day === 0 ? -6 : 1 - day;
+  d.setDate(d.getDate() + diff - 7);
+  return localDateStr(d);
+}
+
 export function badgeColor(cat: string): string {
   const map: Record<string, string> = {
     '工作': 'bg-blue-100 text-blue-700 dark:bg-blue-900 dark:text-blue-300',

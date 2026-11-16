@@ -14,8 +14,8 @@ COPY shared/ /app/shared/
 COPY server/tsconfig.json ./
 COPY server/src/ ./src/
 
-# Create data directory
-RUN mkdir -p data
+# Create data & uploads directories
+RUN mkdir -p data/uploads
 
 # Environment
 ENV NODE_ENV=production

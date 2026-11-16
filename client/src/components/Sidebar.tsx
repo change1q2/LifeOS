@@ -49,7 +49,8 @@ function SortableItem({ item }: { item: typeof SIDEBAR_ITEMS[0] }) {
       )}
     >
       <NavLink
-        to={item.key === 'dashboard' ? '/' : `/${item.key}`}
+        to={item.key === 'today' ? '/' : `/${item.key}`}
+        end={item.key === 'today'}
         className={({ isActive }) =>
           cn(
             'flex items-center gap-2.5 w-full',
