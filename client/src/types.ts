@@ -16,11 +16,13 @@ export type {
   Project,
   Resource,
   Review,
+  Member,
+  Attachment,
 } from '@shared/schemas';
 
 // ========== Field Config ==========
 
-export type FieldType = 'text' | 'textarea' | 'select' | 'date' | 'number' | 'rating' | 'tags' | 'keyresults' | 'progress' | 'module-category' | 'cascader' | 'rich-content' | 'image';
+export type FieldType = 'text' | 'textarea' | 'select' | 'date' | 'time' | 'number' | 'rating' | 'tags' | 'keyresults' | 'progress' | 'module-category' | 'cascader' | 'rich-content' | 'image' | 'files' | 'members';
 
 export interface FieldConfig {
   key: string;

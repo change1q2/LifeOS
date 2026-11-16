@@ -170,6 +170,22 @@ export const MilestoneSchema = z.object({
   updated_at: z.string().optional(),
 });
 
+// 轻量成员：自由文本，不接真实账号（软引用键为 name）
+export const MemberSchema = z.object({
+  name: z.string(),
+  role: z.string().optional(),
+});
+
+// 真实文件附件：二进制存磁盘，此处仅存元数据
+export const AttachmentSchema = z.object({
+  name: z.string(),
+  stored_name: z.string(),
+  url: z.string(),
+  size: z.number(),
+  mime: z.string(),
+  uploaded_at: z.string(),
+});
+
 export const TaskSchema = z.object({
   id: z.number().optional(),
   title: z.string(),
@@ -178,7 +194,10 @@ export const TaskSchema = z.object({
   priority: z.enum(['low', 'medium', 'high']),
   project_id: z.number().nullable(),
   due_date: z.string(),
+  due_time: z.string().optional(),  // "HH:mm"，工作台展示"今天 10:00"
   tags: z.string().array().optional(),
+  assignee: z.string().optional(),              // 指派成员名（软引用 members[].name）
+  attachments: z.array(AttachmentSchema).optional(),
   completed_at: z.string().optional(),
   created_at: z.string().optional(),
   updated_at: z.string().optional(),
@@ -192,6 +211,7 @@ export const ProjectSchema = z.object({
   start_date: z.string(),
   deadline: z.string(),
   color: z.string().optional(),
+  members: z.array(MemberSchema).optional(),
   created_at: z.string().optional(),
   updated_at: z.string().optional(),
 });
@@ -204,6 +224,9 @@ export const ResourceSchema = z.object({
   url: z.string(),
   description: z.string(),
   rating: z.number(),
+  tags: z.string().array().optional(),
+  project_id: z.number().nullable().optional(),
+  attachments: z.array(AttachmentSchema).optional(),
   created_at: z.string().optional(),
   updated_at: z.string().optional(),
 });
@@ -217,6 +240,8 @@ export const ReviewSchema = z.object({
   achievements: z.string(),
   improvements: z.string(),
   next_actions: z.string(),
+  project_id: z.number().nullable().optional(),
+  resource_ids: z.array(z.number()).optional(),
   created_at: z.string().optional(),
   updated_at: z.string().optional(),
 });
@@ -245,6 +270,8 @@ export const CreateLogSchema = HealthLogSchema.omit({ id: true, created_at: true
 
 export type ContentBlock = z.infer<typeof ContentBlockSchema>;
 export type KeyResult = z.infer<typeof KeyResultSchema>;
+export type Member = z.infer<typeof MemberSchema>;
+export type Attachment = z.infer<typeof AttachmentSchema>;
 export type Learning = z.infer<typeof LearningSchema>;
 export type Travel = z.infer<typeof TravelSchema>;
 export type Achievement = z.infer<typeof AchievementSchema>;
