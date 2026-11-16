@@ -9,8 +9,9 @@ server/dist/
 # Vercel
 .vercel/
 
-# Database
+# Database & uploaded files
 server/data/
+server/data/uploads/
 *.db
 
 # Environment
