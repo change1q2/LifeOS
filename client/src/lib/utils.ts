@@ -17,8 +17,9 @@ export function formatDateFull(s?: string): string {
   return `${d.getFullYear()}年${d.getMonth() + 1}月${d.getDate()}日`;
 }
 
+/** 本地时区的今天 YYYY-MM-DD（不要用 toISOString，UTC 会在凌晨 0-8 点跨日偏差） */
 export function todayStr(): string {
-  return new Date().toISOString().split('T')[0];
+  return localDateStr();
 }
 
 /** 本地时区的 YYYY-MM-DD（避免 UTC 导致跨日偏差） */

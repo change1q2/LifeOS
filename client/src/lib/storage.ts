@@ -204,14 +204,22 @@ function nextId(module: string, data: any[]): number {
   return _nextId[key];
 }
 
+/** 本地时区的 YYYY-MM-DD（避免 UTC 跨日偏差） */
+function localDate(d: Date = new Date()): string {
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
 function todayISO(): string {
-  return new Date().toISOString().split('T')[0];
+  return localDate();
 }
 
 function dateOffset(days: number): string {
   const t = new Date();
   t.setDate(t.getDate() - days);
-  return t.toISOString().split('T')[0];
+  return localDate(t);
 }
 
 import { getSeedData } from '@shared/seedData';

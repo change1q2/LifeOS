@@ -5,7 +5,7 @@ import { Input, Textarea, Select, Label } from './ui/Input';
 import { RatingInput } from './ui/Rating';
 import { Cascader } from './ui/Cascader';
 import { RichEditor } from './ui/RichEditor';
-import { cn } from '../lib/utils';
+import { cn, todayStr } from '../lib/utils';
 import { Plus, X, ChevronDown, ChevronRight } from 'lucide-react';
 import { getModuleCategories } from '../config/modules';
 import { getRegionsForCategory, getCategoryRangeHint } from '../data/regions';
@@ -295,7 +295,7 @@ export function EntryForm({ open, onClose, onSave, title, fields, initialData, a
         } else if (f.type === 'files') {
           setAttachments(Array.isArray(initialData?.[f.key]) ? initialData[f.key] : []);
         } else {
-          data[f.key] = initialData?.[f.key] ?? (f.type === 'date' ? new Date().toISOString().split('T')[0] : '');
+          data[f.key] = initialData?.[f.key] ?? (f.type === 'date' ? todayStr() : '');
         }
       });
       setFormData(data);

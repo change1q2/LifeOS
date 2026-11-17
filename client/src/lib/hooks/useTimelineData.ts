@@ -1,3 +1,4 @@
+import { useMemo } from 'react';
 import { useQueries, useQueryClient } from '@tanstack/react-query';
 import { api } from '../api';
 import { MODULES } from '../../config/modules';
@@ -221,21 +222,27 @@ export function useTimelineData() {
   const isError = queryResults.some(res => res.isError);
   const error = queryResults.find(res => res.error)?.error;
 
-  const allEntries: TimelineEntry[] = queryResults
-    .flatMap((result, index) => {
-      const moduleKey = MODULE_KEYS[index];
-      if (!result.data) return [];
-      return extractEntries(result.data, moduleKey);
-    })
-    .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
+  // 聚合+排序较重，仅在各模块数据引用变化时重算（React Query 未变时引用稳定，长度恒定）
+  const moduleData = queryResults.map(r => r.data);
+  const allEntries: TimelineEntry[] = useMemo(
+    () => moduleData
+      .flatMap((data, index) => {
+        const moduleKey = MODULE_KEYS[index];
+        if (!data) return [];
+        return extractEntries(data, moduleKey);
+      })
+      .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime()),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    moduleData
+  );
 
   const queryClient = useQueryClient();
 
-  const refresh = () => {
+  const refresh = useMemo(() => () => {
     MODULE_KEYS.forEach(key => {
       queryClient.invalidateQueries({ queryKey: [key] });
     });
-  };
+  }, [queryClient]);
 
   return {
     entries: allEntries,

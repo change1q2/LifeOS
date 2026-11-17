@@ -9,7 +9,7 @@ import { Button } from '../components/ui/Button';
 import { Card } from '../components/ui/Card';
 import { Badge } from '../components/ui/Badge';
 import { Dialog } from '../components/ui/Dialog';
-import { formatDate } from '../lib/utils';
+import { formatDate, todayStr } from '../lib/utils';
 import type { Achievement, Learning, Travel, Mood, Goal, HealthLog, Finance, Social, Insight } from '../types';
 
 const config = MODULES.achievements;
@@ -318,7 +318,6 @@ export function AchievementsPage() {
   const [linkingTarget, setLinkingTarget] = useState<TreeAchievement | null>(null);
 
   const manualFields = MODULES.achievements.fields;
-  const todayStr = () => new Date().toISOString().split('T')[0];
 
   // 视图模式与墙面 Tab
   const [viewMode, setViewMode] = useState<'wall' | 'tree'>('wall');

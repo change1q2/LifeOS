@@ -522,6 +522,47 @@ export const api = {
     }
   },
 
+  // ============ 自动快照（服务端模式） ============
+  // 列出覆盖/回滚前自动留底的快照
+  listSnapshots: async (): Promise<Array<{ name: string; exported_at: string; reason: string; size: number; users: number; records: number }>> => {
+    if (await ensureMode() === false) return [];
+    return request('/backup/snapshots');
+  },
+
+  // 回滚到指定快照
+  rollbackSnapshot: async (name: string): Promise<{ message: string; summary?: any }> => {
+    if (await ensureMode() === false) throw new Error('本地模式不支持自动快照');
+    const data = await request<{ message: string; summary?: any }>('/backup/rollback', {
+      method: 'POST',
+      body: JSON.stringify({ name }),
+    });
+    resetMode();
+    return data;
+  },
+
+  // 下载某个快照文件
+  downloadSnapshot: async (name: string): Promise<void> => {
+    const token = getToken();
+    const headers: Record<string, string> = {};
+    if (token) headers['Authorization'] = `Bearer ${token}`;
+    const res = await fetch(`${getBase()}/backup/snapshots/${encodeURIComponent(name)}`, { headers });
+    if (!res.ok) throw new Error(`下载快照失败: ${res.status}`);
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = name;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  },
+
+  deleteSnapshot: async (name: string): Promise<void> => {
+    if (await ensureMode() === false) return;
+    await request(`/backup/snapshots/${encodeURIComponent(name)}`, { method: 'DELETE' });
+  },
+
   exportAll: () => storageApi.exportAll(),
   importAll: (data: any) => { storageApi.importAll(data); resetMode(); },
   resetData: () => { storageApi.reset(); resetMode(); },

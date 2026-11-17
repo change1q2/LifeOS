@@ -11,7 +11,7 @@ import { Input } from '../components/ui/Input';
 import { DetailView } from '../components/ui/DetailView';
 import { CategoryIcon } from '../components/CategoryIcon';
 import { MODULES } from '../config/modules';
-import { formatDateFull, badgeColor } from '../lib/utils';
+import { formatDateFull, badgeColor, localDateStr } from '../lib/utils';
 import { useCategoryManager } from '../lib/useCategoryManager';
 import { normalizeKeyResult } from '@shared/schemas';
 import type { Goal } from '../types';
@@ -291,7 +291,7 @@ export function GoalsPage() {
     const moduleKey = moduleMap[module];
     if (!moduleKey) return null;
 
-    const today = new Date().toISOString().split('T')[0];
+    const today = localDateStr();
 
     const dataMap: Record<string, any> = {
       learning: {

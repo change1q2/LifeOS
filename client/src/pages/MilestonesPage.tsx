@@ -8,7 +8,7 @@ import { Button } from '../components/ui/Button';
 import { Card } from '../components/ui/Card';
 import { Badge } from '../components/ui/Badge';
 import { Dialog } from '../components/ui/Dialog';
-import { formatDate } from '../lib/utils';
+import { formatDate, localDateStr } from '../lib/utils';
 import type { Milestone } from '../types';
 
 const config = MODULES.milestones;
@@ -130,7 +130,7 @@ export function MilestonesPage() {
 
   const handleToggleComplete = async (item: Milestone) => {
     const newCompleted = !item.completed;
-    const nowStr = new Date().toISOString().split('T')[0];
+    const nowStr = localDateStr();
     await update(item.id ?? 0, {
       ...item,
       completed: newCompleted,

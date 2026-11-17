@@ -13,7 +13,7 @@ import { Dialog } from '../components/ui/Dialog';
 import { Input } from '../components/ui/Input';
 import { DetailView } from '../components/ui/DetailView';
 import { CategoryIcon } from '../components/CategoryIcon';
-import { formatDate, badgeColor } from '../lib/utils';
+import { formatDate, badgeColor, localDateStr } from '../lib/utils';
 import { useCategoryManager } from '../lib/useCategoryManager';
 import type { LucideIcon } from 'lucide-react';
 
@@ -35,7 +35,7 @@ async function ensureAchievement(item: any, existingAchievements: any[]) {
     source_module: 'learning',
     source_title: item.title,
     parent_id: null,
-    date: new Date().toISOString().split('T')[0],
+    date: localDateStr(),
     description: item.notes || '',
     feeling: item.self_rating ? `自我评分：${item.self_rating}分` : '',
   });

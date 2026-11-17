@@ -8,7 +8,8 @@
     "dev:client": "cd client && npm run dev",
     "install:all": "npm install && cd server && npm install && cd ../client && npm install",
     "build": "cd client && npm run build",
-    "build:vercel": "cd server && npm run build && cd ../client && npm run build"
+    "build:vercel": "cd server && npm run build && cd ../client && npm run build",
+    "test": "node --import ./server/node_modules/tsx/dist/loader.mjs --test tests/*.test.mts"
   },
   "devDependencies": {
     "@types/bcryptjs": "^2.4.6",

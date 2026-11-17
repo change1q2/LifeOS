@@ -10,7 +10,7 @@ import { Dialog } from '../components/ui/Dialog';
 import { Input } from '../components/ui/Input';
 import { DetailView } from '../components/ui/DetailView';
 import { HEALTH_LOG_FIELDS } from '../config/modules';
-import { formatDate, todayStr, badgeColor } from '../lib/utils';
+import { formatDate, todayStr, localDateStr, badgeColor } from '../lib/utils';
 import { useCategoryManager } from '../lib/useCategoryManager';
 import type { HealthHabit, HealthLog } from '../types';
 import type { LucideIcon } from 'lucide-react';
@@ -80,7 +80,7 @@ export function HealthPage() {
     const t = new Date();
     t.setDate(t.getDate() - i);
     days.push({
-      date: t.toISOString().split('T')[0],
+      date: localDateStr(t),
       day: t.getDate(),
       label: `${t.getMonth() + 1}/${t.getDate()}`,
       weekday: '日一二三四五六'[t.getDay()],
@@ -120,7 +120,7 @@ export function HealthPage() {
     for (let i = 0; i < 30; i++) {
       const t = new Date();
       t.setDate(t.getDate() - i);
-      const ds = t.toISOString().split('T')[0];
+      const ds = localDateStr(t);
       if (records.includes(ds)) streak++;
       else break;
     }

@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { api } from '../lib/api';
 import { Card, CardHeader, CardTitle } from '../components/ui/Card';
 import { SIDEBAR_ITEMS } from '../config/modules';
-import { formatDate, badgeColor } from '../lib/utils';
+import { formatDate, badgeColor, localDateStr } from '../lib/utils';
 import type { Learning, Travel, Achievement, Mood, Goal, Finance, Insight, Social, Task, Project, Resource, Review } from '../types';
 import { Calendar } from 'lucide-react';
 
@@ -128,7 +128,7 @@ export function Dashboard() {
   const moodCells = [];
   for (let i = 13; i >= 0; i--) {
     const t = new Date(); t.setDate(t.getDate() - i);
-    const ds = t.toISOString().split('T')[0];
+    const ds = localDateStr(t);
     const score = moodMap[ds] || 0;
     const colors = ['bg-muted', 'bg-red-200', 'bg-orange-200', 'bg-amber-200', 'bg-green-200', 'bg-green-400'];
     moodCells.push(

@@ -1,3 +1,4 @@
+import { useMemo } from 'react';
 import { useQueries, useQueryClient } from '@tanstack/react-query';
 import { api } from '../api';
 import { MODULES } from '../../config/modules';
@@ -122,12 +123,22 @@ export function useGlobalTimeline() {
   const loading = results.some(r => r.isLoading);
   const error = results.find(r => r.error)?.error;
 
-  const events: TimelineEvent[] = results
-    .flatMap((r, i) => (r.data ? extract(r.data, MODULE_KEYS[i]) : []))
-    .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
+  // 聚合/排序较重（13 模块），仅在数据变化时重算，避免每次渲染重复 flatten+sort
+  // React Query 的 r.data 引用在数据未变时稳定，直接以各模块 data 引用为依赖（长度恒为 13）
+  const moduleData = results.map(r => r.data);
+  const events: TimelineEvent[] = useMemo(
+    () => moduleData
+      .flatMap((data, i) => (data ? extract(data, MODULE_KEYS[i]) : []))
+      .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime()),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    moduleData
+  );
 
   const queryClient = useQueryClient();
-  const refresh = () => MODULE_KEYS.forEach(key => queryClient.invalidateQueries({ queryKey: [key] }));
+  const refresh = useMemo(
+    () => () => MODULE_KEYS.forEach(key => queryClient.invalidateQueries({ queryKey: [key] })),
+    [queryClient]
+  );
 
   return { events, loading, error, refresh, moduleKeys: MODULE_KEYS };
 }
