@@ -132,12 +132,15 @@ export function Sidebar({ mobileOpen, onMobileClose }: { mobileOpen?: boolean; o
 
   return (
     <>
-      <button
-        onClick={onMobileClose}
-        className="fixed top-4 right-4 z-50 p-2 rounded-lg bg-white shadow-lg md:hidden"
-      >
-        <X className="w-5 h-5" />
-      </button>
+      {mobileOpen && (
+        <button
+          onClick={onMobileClose}
+          aria-label="关闭菜单"
+          className="fixed top-4 right-4 z-50 p-2 rounded-lg bg-white shadow-lg md:hidden"
+        >
+          <X className="w-5 h-5" />
+        </button>
+      )}
 
       <aside className={cn(
         'flex flex-shrink-0 flex-col bg-gradient-to-b from-slate-800 via-slate-800 to-slate-900 shadow-[4px_0_20px_-5px_rgba(0,0,0,0.3)]',
