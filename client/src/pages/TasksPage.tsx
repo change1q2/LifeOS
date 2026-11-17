@@ -364,8 +364,8 @@ export function TasksPage() {
   return (
     <div className="animate-fadeIn">
       {/* Header */}
-      <div className="mb-6 flex items-center justify-between">
-        <div className="flex items-center gap-3">
+      <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
+        <div className="flex min-w-0 items-center gap-3">
           <div className="flex h-11 w-11 items-center justify-center rounded-xl" style={{ backgroundColor: config.color + '20' }}>
             <CheckCircle2 className="w-5 h-5" style={{ color: config.color }} />
           </div>

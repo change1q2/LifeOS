@@ -157,12 +157,12 @@ export function TodayPage() {
   return (
     <div className="animate-fadeIn space-y-6">
       {/* 问候 + 搜索 */}
-      <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4">
-        <div>
+      <div className="flex flex-col md:flex-row md:items-end md:justify-between gap-4">
+        <div className="min-w-0">
           <h2 className="text-2xl font-extrabold tracking-tight">{greeting}！</h2>
           <p className="text-[13px] text-muted-foreground mt-1">{formatDateFull(now.toISOString())} · 今天也按节奏推进吧</p>
         </div>
-        <div className="w-full sm:w-80 relative">
+        <div className="w-full md:w-80 relative">
           <SearchInput value={query} onChange={setQuery} placeholder="搜索任务、项目、资料、复盘..." />
           {query.trim() && (
             <div className="absolute z-30 top-full mt-2 w-full rounded-lg border border-border bg-card shadow-xl overflow-hidden">

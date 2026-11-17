@@ -60,8 +60,12 @@ export function Cascader({ value, onChange, placeholder = '请选择国家 / 省
     const updatePos = () => {
       const rect = triggerRef.current!.getBoundingClientRect();
       const POPOVER_HEIGHT = 380; // 略大于实际 360,留点 padding
-      const POPOVER_MIN_WIDTH = 720; // 4 列更宽
-      const POPOVER_WIDTH = Math.max(POPOVER_MIN_WIDTH, rect.width);
+      // 桌面 4 列需 720px；窄屏收窄到视口内，列区改为横向滚动
+      const desktopMin = 720;
+      const viewportMax = window.innerWidth - 16;
+      const POPOVER_WIDTH = rect.width >= desktopMin
+        ? rect.width
+        : Math.min(desktopMin, Math.max(rect.width, Math.min(desktopMin, viewportMax)));
       const spaceBelow = window.innerHeight - rect.bottom;
       const placeAbove = spaceBelow < POPOVER_HEIGHT + 20 && rect.top > spaceBelow;
       const top = placeAbove
@@ -196,7 +200,7 @@ export function Cascader({ value, onChange, placeholder = '请选择国家 / 省
       }}
       onMouseDown={e => e.stopPropagation()}
     >
-      <div className="flex h-[340px] overflow-hidden rounded-lg bg-white dark:bg-slate-900">
+      <div className="flex h-[340px] overflow-x-auto overflow-y-hidden rounded-lg bg-white dark:bg-slate-900">
         {/* 国家列表 */}
         <div className="w-[180px] flex-shrink-0 flex flex-col border-r border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60">
           <div className="p-2 border-b border-slate-200 dark:border-slate-700 space-y-1.5">

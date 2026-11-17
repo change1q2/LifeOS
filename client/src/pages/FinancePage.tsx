@@ -254,7 +254,7 @@ export function FinancePage() {
 
       {/* Quick Stats Bar */}
       {finances.length > 0 && (
-        <div className="mb-5 grid gap-3 sm:grid-cols-4">
+        <div className="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
           <Card className="p-3.5">
             <div className="flex items-center gap-2 text-xs text-muted-foreground mb-1">
               <Target className="h-3.5 w-3.5" />

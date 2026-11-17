@@ -116,8 +116,8 @@ export function GenericListPage({ module, categoryConfig }: GenericListPageProps
   return (
     <div className="animate-fadeIn">
       {/* Header */}
-      <div className="mb-6 flex items-center justify-between">
-        <div className="flex items-center gap-3">
+      <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
+        <div className="flex min-w-0 items-center gap-3">
           <div className="flex h-11 w-11 items-center justify-center rounded-xl text-xl" style={{ backgroundColor: config.color + '20' }}>
             {config.icon}
           </div>
@@ -237,7 +237,7 @@ export function GenericListPage({ module, categoryConfig }: GenericListPageProps
           )}
         </Card>
       ) : (
-        <div className="grid gap-4 [grid-template-columns:repeat(auto-fill,minmax(300px,1fr))]">
+        <div className="grid gap-4 [grid-template-columns:repeat(auto-fill,minmax(min(100%,260px),1fr))]">
           {filtered.map((item) => (
             <Card
               key={item.id}
