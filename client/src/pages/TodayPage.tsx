@@ -4,7 +4,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import {
   CheckCircle2, Clock, Timer, ListTodo, Plus, ArrowUpRight, ArrowDownRight,
   FileText, CalendarDays, FolderOpen, Lightbulb, NotebookPen, ChevronRight,
-  TrendingUp, Check, Circle,
+  TrendingUp, Check, Circle, Zap,
 } from 'lucide-react';
 import { api } from '../lib/api';
 import { Card } from '../components/ui/Card';
@@ -275,7 +275,7 @@ export function TodayPage() {
             <QuickEntry icon={NotebookPen} label="笔记" color="#EC4899" onClick={() => navigate('/insights?new=1')} />
             <QuickEntry icon={CalendarDays} label="日程" color="#3B82F6" onClick={() => navigate('/tasks?new=1')} />
             <QuickEntry icon={FolderOpen} label="文件" color="#F59E0B" onClick={() => navigate('/resources?new=1')} />
-            <QuickEntry icon={Lightbulb} label="灵感" color="#8B5CF6" onClick={() => navigate('/insights?new=1')} />
+            <QuickEntry icon={Zap} label="随手记" color="#8B5CF6" onClick={() => navigate('/capture')} />
           </div>
         </Card>
 
