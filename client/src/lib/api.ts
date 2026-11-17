@@ -1,5 +1,5 @@
 import { storageApi } from './storage';
-import { BACKUP_VERSION, BACKUP_APP, type BackupSnapshot } from '@shared/backup';
+import { BACKUP_VERSION, BACKUP_APP, validateBackup, type BackupSnapshot } from '@shared/backup';
 
 // localStorage 扁平数据（StoredData）↔ 标准备份快照 的转换表
 const BACKUP_TABLES = ['learning','travel','achievements','mood','goals','health_habits','habit_records','health_logs','finance','social','insights','milestones','tasks','projects','resources','reviews'];
@@ -508,7 +508,6 @@ export const api = {
       const text = await file.text();
       let snapshot: any;
       try { snapshot = JSON.parse(text); } catch { throw new Error('备份文件不是合法 JSON'); }
-      const { validateBackup } = await import('@shared/backup');
       const errors = validateBackup(snapshot);
       if (errors.length) throw new Error('备份校验失败：' + errors.join('；'));
       const flat: any = {};

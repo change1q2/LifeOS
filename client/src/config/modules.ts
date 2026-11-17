@@ -217,6 +217,7 @@ export const HEALTH_LOG_FIELDS: any[] = [
 export const SIDEBAR_ITEMS = [
   { key: 'today', name: '今日工作台', icon: '🏠', color: '#0EA5E9' },
   { key: 'capture', name: '极速捕捉', icon: '⚡', color: '#F59E0B' },
+  { key: 'timeline', name: '全局时间线', icon: '🕐', color: '#6366F1' },
   { key: 'dashboard', name: '总览仪表盘', icon: '📊', color: '#6366F1' },
   { key: 'learning', name: '学习成长', icon: '📚', color: '#0EA5E9' },
   { key: 'travel', name: '旅行日记', icon: '✈️', color: '#F97316' },
