@@ -1,4 +1,8 @@
 import { storageApi } from './storage';
+import { BACKUP_VERSION, BACKUP_APP, type BackupSnapshot } from '@shared/backup';
+
+// localStorage 扁平数据（StoredData）↔ 标准备份快照 的转换表
+const BACKUP_TABLES = ['learning','travel','achievements','mood','goals','health_habits','habit_records','health_logs','finance','social','insights','milestones','tasks','projects','resources','reviews'];
 
 // ============ 服务器地址配置 ============
 const SERVER_URL_KEY = 'lifeos_server_url';
@@ -435,6 +439,88 @@ export const api = {
     const res = await fetch(fullUrl, { headers });
     if (!res.ok) throw new Error(`下载失败: ${res.status}`);
     return res.blob();
+  },
+
+  // ============ 备份与恢复（T4） ============
+  // 导出全量备份并触发浏览器下载；两种模式统一产出 BackupSnapshot 格式
+  downloadBackup: async (): Promise<void> => {
+    let snapshot: BackupSnapshot;
+    const mode = await ensureMode();
+    if (mode) {
+      // API 模式：后端导出（含 users / nextId）
+      const token = getToken();
+      const headers: Record<string, string> = {};
+      if (token) headers['Authorization'] = `Bearer ${token}`;
+      const res = await fetch(`${getBase()}/backup/export`, { headers });
+      if (!res.ok) throw new Error(`导出失败: ${res.status}`);
+      snapshot = await res.json();
+    } else {
+      // 本地模式：把扁平 StoredData 包装成快照
+      const store: any = storageApi.exportAll();
+      const tables: Record<string, any[]> = {};
+      const nextId: Record<string, number> = {};
+      BACKUP_TABLES.forEach(t => {
+        const rows = Array.isArray(store[t]) ? store[t] : [];
+        tables[t] = rows;
+        nextId[t] = rows.reduce((m: number, r: any) => Math.max(m, Number(r?.id || 0)), 0) + 1;
+      });
+      let users: any[] = [];
+      try { users = JSON.parse(localStorage.getItem('lifeos_local_users') || '[]'); } catch {}
+      snapshot = {
+        version: BACKUP_VERSION,
+        app: BACKUP_APP,
+        exported_at: new Date().toISOString(),
+        data: { users, tables, nextId },
+      };
+    }
+    const blob = new Blob([JSON.stringify(snapshot, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `lifeos-backup-${new Date().toISOString().slice(0, 10)}.json`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  },
+
+  // 从备份文件恢复；两种模式都支持。返回摘要用于提示
+  uploadBackup: async (file: File): Promise<{ message: string; summary?: any }> => {
+    const mode = await ensureMode();
+    if (mode) {
+      const fd = new FormData();
+      fd.append('file', file);
+      const token = getToken();
+      const headers: Record<string, string> = {};
+      if (token) headers['Authorization'] = `Bearer ${token}`;
+      const res = await fetch(`${getBase()}/backup/import`, { method: 'POST', headers, body: fd });
+      const text = await res.text();
+      let data: any = {};
+      try { data = JSON.parse(text); } catch {}
+      if (!res.ok) {
+        const details = Array.isArray(data?.details) ? `：${data.details.join('；')}` : '';
+        throw new Error((data?.error || `恢复失败: ${res.status}`) + details);
+      }
+      resetMode();
+      return { message: data.message || '恢复成功', summary: data.summary };
+    } else {
+      // 本地模式：解析 → 校验 → 摊平回 StoredData → importAll
+      const text = await file.text();
+      let snapshot: any;
+      try { snapshot = JSON.parse(text); } catch { throw new Error('备份文件不是合法 JSON'); }
+      const { validateBackup } = await import('@shared/backup');
+      const errors = validateBackup(snapshot);
+      if (errors.length) throw new Error('备份校验失败：' + errors.join('；'));
+      const flat: any = {};
+      BACKUP_TABLES.forEach(t => { flat[t] = snapshot.data.tables[t] || []; });
+      storageApi.importAll(flat as any);
+      if (Array.isArray(snapshot.data.users)) {
+        localStorage.setItem('lifeos_local_users', JSON.stringify(snapshot.data.users));
+      }
+      resetMode();
+      const count = BACKUP_TABLES.reduce((s, t) => s + (flat[t]?.length || 0), 0);
+      return { message: '恢复成功', summary: { records: count, exported_at: snapshot.exported_at } };
+    }
   },
 
   exportAll: () => storageApi.exportAll(),

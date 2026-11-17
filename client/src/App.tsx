@@ -17,6 +17,7 @@ import { DownloadPage } from './pages/DownloadPage';
 import { TasksPage } from './pages/TasksPage';
 import { ProjectsPage } from './pages/ProjectsPage';
 import { TodayPage } from './pages/TodayPage';
+import { BackupPage } from './pages/BackupPage';
 
 function ProtectedRoute({ children }: { children: React.ReactNode }) {
   const { user, loading } = useAuth();
@@ -52,6 +53,7 @@ function Layout() {
           <Route path="/milestones" element={<MilestonesPage />} />
           <Route path="/health" element={<HealthPage />} />
           <Route path="/finance" element={<FinancePage />} />
+          <Route path="/backup" element={<BackupPage />} />
           <Route path="/download" element={<DownloadPage />} />
           <Route path="/tasks" element={<TasksPage />} />
           <Route path="/projects" element={<ProjectsPage />} />

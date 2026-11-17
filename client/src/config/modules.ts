@@ -231,5 +231,6 @@ export const SIDEBAR_ITEMS = [
   { key: 'projects', name: '项目推进', icon: '📊', color: '#F97316' },
   { key: 'resources', name: '资料中心', icon: '📁', color: '#06B6D4' },
   { key: 'reviews', name: '成果复盘', icon: '🔄', color: '#EC4899' },
+  { key: 'backup', name: '数据备份', icon: '💾', color: '#10B981' },
   { key: 'download', name: '下载应用', icon: '📱', color: '#06B6D4' },
 ];
