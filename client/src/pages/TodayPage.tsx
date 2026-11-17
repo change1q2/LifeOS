@@ -15,6 +15,7 @@ import {
   localDateStr, relativeTime, dueDateLabel, weekStart, lastWeekStart, formatDateFull,
 } from '../lib/utils';
 import { useToast } from '../lib/hooks';
+import { collectActivityDates, computeWAD, avgCaptureSeconds } from '../lib/metrics';
 import type { Task, Project, Resource, Review, Insight, Learning } from '../types';
 
 type SearchHit = { id: number; title: string; module: string; date: string; sub?: string };
@@ -30,20 +31,31 @@ export function TodayPage() {
   const [reviews, setReviews] = useState<Review[]>([]);
   const [insights, setInsights] = useState<Insight[]>([]);
   const [learning, setLearning] = useState<Learning[]>([]);
+  const [activityDates, setActivityDates] = useState<Set<string>>(new Set());
   const [loading, setLoading] = useState(true);
   const [query, setQuery] = useState('');
 
   const load = async () => {
     try {
-      const [t, p, r, rv, ins, lr] = await Promise.all([
+      const [t, p, r, rv, ins, lr, mood, ach, fin, hlog, hhabit] = await Promise.all([
         api.list<Task>('tasks'),
         api.list<Project>('projects'),
         api.list<Resource>('resources'),
         api.list<Review>('reviews'),
         api.list<Insight>('insights'),
         api.list<Learning>('learning'),
+        api.list<any>('mood'),
+        api.list<any>('achievements'),
+        api.list<any>('finance'),
+        api.list<any>('health_logs'),
+        api.list<any>('health_habits'),
       ]);
       setTasks(t); setProjects(p); setResources(r); setReviews(rv); setInsights(ins); setLearning(lr);
+      // WAD：按模块映射聚合活动日期
+      setActivityDates(collectActivityDates({
+        tasks: t, projects: p, resources: r, reviews: rv, insights: ins, learning: lr,
+        mood, achievements: ach, finance: fin, health_logs: hlog, health_habits: hhabit,
+      }));
     } finally {
       setLoading(false);
     }
@@ -88,6 +100,13 @@ export function TodayPage() {
 
   const todayTotal = tasks.filter(t => t.due_date === today).length;
   const todayDone = tasks.filter(t => t.due_date === today && t.status === 'done').length;
+
+  // 北极星指标 WAD（周活跃天数）：本周 vs 上周 + 捕捉摩擦
+  const wad = useMemo(() => ({
+    thisWeek: computeWAD(activityDates, 0),
+    lastWeek: computeWAD(activityDates, -1),
+    captureAvg: avgCaptureSeconds(),
+  }), [activityDates]);
 
   // 进行中项目 + 任务进度
   const activeProjects = useMemo(() => {
@@ -190,6 +209,28 @@ export function TodayPage() {
         <StatCard icon={CheckCircle2} label="本周完成" value={String(stats.doneThisWeek)} trend={stats.doneTrend} color="#10B981" onClick={() => navigate('/tasks')} />
         <StatCard icon={Timer} label="专注时长" value={`${stats.focusThisWeek.toFixed(1)}h`} trend={stats.focusTrend} color="#8B5CF6" onClick={() => navigate('/learning')} />
         <StatCard icon={Clock} label="待办事项" value={String(stats.todo)} sub="待处理" color="#EC4899" onClick={() => navigate('/tasks')} />
+      </div>
+
+      {/* 北极星指标：周活跃天数（WAD） */}
+      <div className="flex flex-wrap items-center gap-x-5 gap-y-2 rounded-lg border border-border bg-muted/30 px-4 py-3">
+        <div className="flex items-center gap-2">
+          <TrendingUp className="h-4 w-4 text-emerald-500" />
+          <span className="text-[12px] text-muted-foreground">本周活跃</span>
+          <span className="text-[15px] font-bold text-foreground">{wad.thisWeek}<span className="text-[12px] font-normal text-muted-foreground"> / 7 天</span></span>
+          {wad.lastWeek > 0 && (
+            <span className={`text-[11px] font-medium ${wad.thisWeek >= wad.lastWeek ? 'text-emerald-500' : 'text-orange-500'}`}>
+              {wad.thisWeek >= wad.lastWeek ? '↑' : '↓'} 上周 {wad.lastWeek}
+            </span>
+          )}
+        </div>
+        <div className="h-4 w-px bg-border" />
+        <div className="flex items-center gap-2">
+          <span className="text-[12px] text-muted-foreground">捕捉耗时</span>
+          <span className="text-[13px] font-semibold text-foreground">{wad.captureAvg != null ? `${wad.captureAvg}s` : '暂无数据'}</span>
+        </div>
+        <div className="ml-auto text-[11px] text-muted-foreground" title="WAD 根据各模块历史记录日期推算；持续使用后会更准确">
+          ✦ 基于记录日期推算
+        </div>
       </div>
 
       {/* 今日待办 + 项目进度 */}

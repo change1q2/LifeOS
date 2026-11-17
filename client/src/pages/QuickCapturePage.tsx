@@ -5,6 +5,7 @@ import { Card } from '../components/ui/Card';
 import { useToast } from '../lib/hooks';
 import { api } from '../lib/api';
 import { localDateStr } from '../lib/utils';
+import { logCapture } from '../lib/metrics';
 import { useQueryClient } from '@tanstack/react-query';
 
 type CaptureKind = 'task' | 'insight' | 'resource' | 'note';
@@ -27,6 +28,7 @@ export function QuickCapturePage() {
   const queryClient = useQueryClient();
   const textRef = useRef<HTMLTextAreaElement>(null);
   const recRef = useRef<any>(null);
+  const startedAtRef = useRef<number>(Date.now());
   const [kind, setKind] = useState<CaptureKind>('insight');
   const [text, setText] = useState('');
   const [priority, setPriority] = useState('medium');
@@ -147,6 +149,8 @@ export function QuickCapturePage() {
     setSaving(true);
     try {
       await api.create(payload.module, payload.data);
+      logCapture(payload.module, Date.now() - startedAtRef.current);
+      startedAtRef.current = Date.now();
       await queryClient.invalidateQueries({ queryKey: [payload.module] });
       setLastSaved(`${current.label} · ${titleOf(payload.data)}`);
       setText('');
@@ -201,7 +205,10 @@ export function QuickCapturePage() {
           <textarea
             ref={textRef}
             value={text}
-            onChange={e => setText(e.target.value)}
+            onChange={e => {
+              if (!text) startedAtRef.current = Date.now(); // 新一条开始计时
+              setText(e.target.value);
+            }}
             onKeyDown={onKeyDown}
             placeholder={current.hint}
             rows={6}
