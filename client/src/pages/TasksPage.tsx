@@ -9,7 +9,16 @@ import { Button } from '../components/ui/Button';
 import { Card } from '../components/ui/Card';
 import { Badge } from '../components/ui/Badge';
 import { formatDate } from '../lib/utils';
-import type { Task, Project, FieldConfig } from '../types';
+import type { Task, Goal, FieldConfig } from '../types';
+
+// 目标没有独立颜色字段，按类别取一个稳定色，便于看板识别
+const GOAL_COLORS = ['#10B981', '#8B5CF6', '#0EA5E9', '#F59E0B', '#EC4899', '#F43F5E'];
+const goalColor = (g?: Goal): string => {
+  if (!g) return '#10B981';
+  let h = 0;
+  for (const ch of (g.title || '')) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  return GOAL_COLORS[h % GOAL_COLORS.length];
+};
 import {
   DndContext,
   DragOverlay,
@@ -50,13 +59,13 @@ const PRIORITY_MAP: Record<string, { label: string; color: string }> = {
 
 interface SortableTaskCardProps {
   task: Task;
-  projects: Project[];
+  goals: Goal[];
   onEdit: (task: Task) => void;
   onDelete: (id: number) => void;
   onStatusChange: (task: Task, newStatus: Task['status']) => void;
 }
 
-function SortableTaskCard({ task, projects, onEdit, onDelete, onStatusChange }: SortableTaskCardProps) {
+function SortableTaskCard({ task, goals, onEdit, onDelete, onStatusChange }: SortableTaskCardProps) {
   const {
     attributes,
     listeners,
@@ -72,7 +81,7 @@ function SortableTaskCard({ task, projects, onEdit, onDelete, onStatusChange }: 
     opacity: isDragging ? 0.5 : 1,
   };
 
-  const project = projects.find(p => p.id === task.project_id);
+  const goal = goals.find(p => p.id === task.goal_id);
   const priority = PRIORITY_MAP[task.priority] || PRIORITY_MAP.medium;
 
   return (
@@ -91,9 +100,12 @@ function SortableTaskCard({ task, projects, onEdit, onDelete, onStatusChange }: 
               <Badge className="text-[10px]" style={{ backgroundColor: priority.color + '20', color: priority.color }}>
                 <Flag className="h-2.5 w-2.5 mr-0.5" />{priority.label}
               </Badge>
-              {project && (
-                <Badge className="text-[10px]" style={{ backgroundColor: (project.color || '#8B5CF6') + '20', color: project.color || '#8B5CF6' }}>
-                  <FolderOpen className="h-2.5 w-2.5 mr-0.5" />{project.name}
+              {task.derived_from_goal && (
+                <Badge className="text-[10px] bg-emerald-50 text-emerald-700">🎯 目标同步</Badge>
+              )}
+              {goal && (
+                <Badge className="text-[10px]" style={{ backgroundColor: goalColor(goal) + '20', color: goalColor(goal) }}>
+                  <FolderOpen className="h-2.5 w-2.5 mr-0.5" />{goal.title}
                 </Badge>
               )}
               {task.assignee && (
@@ -153,13 +165,13 @@ function SortableTaskCard({ task, projects, onEdit, onDelete, onStatusChange }: 
 interface TaskColumnProps {
   column: typeof STATUS_COLUMNS[number];
   tasks: Task[];
-  projects: Project[];
+  goals: Goal[];
   onEdit: (task: Task) => void;
   onDelete: (id: number) => void;
   onStatusChange: (task: Task, newStatus: Task['status']) => void;
 }
 
-function TaskColumn({ column, tasks, projects, onEdit, onDelete, onStatusChange }: TaskColumnProps) {
+function TaskColumn({ column, tasks, goals, onEdit, onDelete, onStatusChange }: TaskColumnProps) {
   // 让整列成为可放置区域：拖到空白列也能落到该状态
   const { setNodeRef, isOver } = useDroppable({ id: column.key });
   const Icon = column.icon;
@@ -184,7 +196,7 @@ function TaskColumn({ column, tasks, projects, onEdit, onDelete, onStatusChange 
             <SortableTaskCard
               key={task.id}
               task={task}
-              projects={projects}
+              goals={goals}
               onEdit={onEdit}
               onDelete={onDelete}
               onStatusChange={onStatusChange}
@@ -203,7 +215,7 @@ function TaskColumn({ column, tasks, projects, onEdit, onDelete, onStatusChange 
 
 export function TasksPage() {
   const { data: tasks, loading, delete: deleteTask } = useModuleData<Task>('tasks');
-  const { data: projects } = useModuleData<Project>('projects');
+  const { data: goals } = useModuleData<Goal>('goals');
   const { show, ToastEl } = useToast();
   const queryClient = useQueryClient();
   const [formOpen, setFormOpen] = useState(false);
@@ -213,10 +225,10 @@ export function TasksPage() {
   const [assigneeFilter, setAssigneeFilter] = useState<string>('all');
   const [searchParams] = useSearchParams();
 
-  // 支持从工作台/项目卡带参跳转：?project=id 预筛选，?new=1 自动打开新建表单
+  // 支持从工作台/目标卡带参跳转：?goal=id 预筛选，?new=1 自动打开新建表单
   useEffect(() => {
-    const project = searchParams.get('project');
-    if (project) setFilter(project);
+    const goal = searchParams.get('goal');
+    if (goal) setFilter(goal);
     if (searchParams.get('new') === '1') {
       setEditing(null);
       setFormOpen(true);
@@ -228,37 +240,35 @@ export function TasksPage() {
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates })
   );
 
-  // 动态字段：把项目列表注入 project_id 下拉（value 是 id 字符串，显示文案是项目名）
-  // 同时汇总所有项目成员作为 assignee 选项池（全局去重，简单可靠）
+  // 动态字段：把目标列表注入 goal_id 下拉（value 是 id 字符串，显示文案是目标标题）
+  // 历史任务仍保留负责人数据，这里汇总目标成员仅用于筛选栏的负责人下拉
   const allMembers = useMemo(() => {
     const names = new Set<string>();
-    projects.forEach(p => (p.members || []).forEach((m: any) => { if (m.name) names.add(m.name); }));
+    goals.forEach(g => (g.members || []).forEach((m: any) => { if (m.name) names.add(m.name); }));
     return Array.from(names);
-  }, [projects]);
+  }, [goals]);
 
   const dynamicFields = useMemo<FieldConfig[]>(() => {
     return config.fields.map((f): FieldConfig => {
-      if (f.key === 'project_id') {
-        const available = projects.filter(p => p.status !== 'cancelled');
-        const optionLabels: Record<string, string> = { '': '无项目' };
-        available.forEach(p => { optionLabels[String(p.id)] = p.name; });
+      if (f.key === 'goal_id') {
+        const available = goals;
+        const optionLabels: Record<string, string> = { '': '无目标' };
+        available.forEach(g => { optionLabels[String(g.id)] = g.title; });
         return {
           ...f,
-          options: available.map(p => String(p.id)),
+          options: available.map(g => String(g.id)),
           optionLabels,
         };
       }
-      if (f.key === 'assignee') {
-        return { ...f, options: allMembers };
-      }
       return f;
     });
-  }, [projects, allMembers]);
+  }, [goals]);
 
   const filteredTasks = useMemo(() => {
-    let list = tasks;
-    if (filter === 'unassigned') list = list.filter(t => !t.project_id);
-    else if (filter !== 'all') list = list.filter(t => t.project_id === Number(filter));
+    // 新派生/新建任务排在最上面
+    let list = [...tasks].sort((a, b) => (Number(b.id) || 0) - (Number(a.id) || 0));
+    if (filter === 'unassigned') list = list.filter(t => !t.goal_id);
+    else if (filter !== 'all') list = list.filter(t => t.goal_id === Number(filter));
     if (assigneeFilter !== 'all') list = list.filter(t => t.assignee === assigneeFilter);
     return list;
   }, [tasks, filter, assigneeFilter]);
@@ -276,7 +286,7 @@ export function TasksPage() {
   // 统一刷新：API 写完必须让 React Query 失效，否则列表不会更新
   const invalidate = () => {
     queryClient.invalidateQueries({ queryKey: ['tasks'] });
-    queryClient.invalidateQueries({ queryKey: ['projects'] });
+    queryClient.invalidateQueries({ queryKey: ['goals'] });
   };
 
   const handleSave = async (formData: any) => {
@@ -285,7 +295,7 @@ export function TasksPage() {
         ...formData,
         description: formData.description ?? '',
         due_date: formData.due_date ?? '',
-        project_id: formData.project_id ? Number(formData.project_id) : null,
+        goal_id: formData.goal_id ? Number(formData.goal_id) : null,
       };
       if (editing) {
         await api.update('tasks', editing.id!, data);
@@ -356,7 +366,7 @@ export function TasksPage() {
   const taskCounts = useMemo(() => {
     const counts: Record<string, number> = { all: tasks.length, unassigned: 0 };
     tasks.forEach(t => {
-      if (!t.project_id) counts.unassigned++;
+      if (!t.goal_id) counts.unassigned++;
     });
     return counts;
   }, [tasks]);
@@ -397,16 +407,16 @@ export function TasksPage() {
         >
           未分配 ({taskCounts.unassigned})
         </button>
-        {projects.filter(p => p.status !== 'cancelled').map(p => (
+        {goals.map(g => (
           <button
-            key={p.id}
-            onClick={() => setFilter(String(p.id))}
+            key={g.id}
+            onClick={() => setFilter(String(g.id))}
             className={`px-3 py-1.5 rounded-full text-xs font-medium whitespace-nowrap transition-colors flex items-center gap-1 ${
-              filter === String(p.id) ? 'bg-primary text-primary-foreground' : 'bg-muted hover:bg-muted/80'
+              filter === String(g.id) ? 'bg-primary text-primary-foreground' : 'bg-muted hover:bg-muted/80'
             }`}
           >
-            <span className="w-2 h-2 rounded-full" style={{ backgroundColor: p.color || '#8B5CF6' }} />
-            {p.name}
+            <span className="w-2 h-2 rounded-full" style={{ backgroundColor: goalColor(g) }} />
+            {g.title}
           </button>
         ))}
         {allMembers.length > 0 && (
@@ -437,7 +447,7 @@ export function TasksPage() {
                 key={column.key}
                 column={column}
                 tasks={filteredTasks.filter(t => t.status === column.key)}
-                projects={projects}
+                goals={goals}
                 onEdit={handleEdit}
                 onDelete={handleDelete}
                 onStatusChange={handleStatusChange}

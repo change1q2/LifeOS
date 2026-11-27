@@ -26,7 +26,6 @@ export const STATIC_MODULE_CATEGORIES: Record<string, string[]> = {
   '收获感悟': ['学习', '旅行', '工作', '生活', '阅读', '对话', '反思', '其他'],
   '里程碑': ['学习', '旅行', '财务', '健康', '职业', '生活'],
   '任务管理': ['工作', '学习', '生活', '项目', '其他'],
-  '项目推进': ['产品开发', '学习提升', '生活改善', '财务规划', '健康计划'],
   '资料中心': ['书籍', '工具', '文档', '视频', '文章', '网站', '其他'],
   '成果复盘': ['月度复盘', '周度复盘', '项目复盘', '年度复盘', '其他'],
   '手动成就': [],
@@ -100,6 +99,7 @@ export const MODULES: Record<string, ModuleConfig> = {
     fields: [
       { key: 'title', label: '目标标题', type: 'text', required: true, placeholder: '你想实现什么？' },
       { key: 'category', label: '类别', type: 'select', dynamicCategories: 'lifeos_goal_categories', required: true },
+      { key: 'start_date', label: '开始时间', type: 'date', placeholder: '目标开始日期' },
       { key: 'deadline', label: '截止日期', type: 'date' },
       { key: 'linked_module', label: '关联模块', type: 'select', options: ['学习成长', '旅行日记', '心情心态', '健康习惯', '财务管理', '收获感悟'], placeholder: '选择关联模块（可选）' },
       { key: 'linked_category', label: '关联分类', type: 'module-category', dependsOn: 'linked_module', placeholder: '根据关联模块选择分类' },
@@ -143,24 +143,11 @@ export const MODULES: Record<string, ModuleConfig> = {
       { key: 'description', label: '描述', type: 'textarea', placeholder: '任务详情...' },
       { key: 'status', label: '状态', type: 'select', options: ['todo', 'in_progress', 'done', 'archived'], optionLabels: { todo: '待办', in_progress: '进行中', done: '已完成', archived: '已归档' }, required: true },
       { key: 'priority', label: '优先级', type: 'select', options: ['low', 'medium', 'high'], optionLabels: { low: '低', medium: '中', high: '高' }, required: true },
-      { key: 'project_id', label: '所属项目', type: 'select', options: [], placeholder: '选择关联项目（可选）' },
-      { key: 'assignee', label: '负责人', type: 'select', options: [], placeholder: '先选项目，再选成员（可选）' },
+      { key: 'goal_id', label: '所属目标', type: 'select', options: [], placeholder: '选择关联目标（可选）' },
       { key: 'due_date', label: '截止日期', type: 'date' },
       { key: 'due_time', label: '截止时间', type: 'time', placeholder: '如 10:00' },
       { key: 'tags', label: '标签', type: 'tags', placeholder: '添加标签...' },
       { key: 'attachments', label: '附件', type: 'files' },
-    ],
-  },
-  projects: {
-    name: '项目推进', icon: '📊', color: '#F97316', desc: '追踪项目进度和里程碑',
-    fields: [
-      { key: 'name', label: '项目名称', type: 'text', required: true, placeholder: '项目名称' },
-      { key: 'description', label: '项目描述', type: 'textarea', placeholder: '项目目标和范围...' },
-      { key: 'status', label: '状态', type: 'select', options: ['planning', 'active', 'paused', 'completed', 'cancelled'], optionLabels: { planning: '规划中', active: '进行中', paused: '已暂停', completed: '已完成', cancelled: '已取消' }, required: true },
-      { key: 'start_date', label: '开始日期', type: 'date' },
-      { key: 'deadline', label: '截止日期', type: 'date' },
-      { key: 'color', label: '项目颜色', type: 'select', options: ['#8B5CF6', '#0EA5E9', '#10B981', '#F97316', '#EC4899', '#F59E0B', '#EF4444', '#6366F1'] },
-      { key: 'members', label: '团队成员', type: 'members', placeholder: '添加成员姓名和角色' },
     ],
   },
   resources: {
@@ -170,7 +157,7 @@ export const MODULES: Record<string, ModuleConfig> = {
       { key: 'category', label: '分类', type: 'select', dynamicCategories: 'lifeos_resource_categories', required: true },
       { key: 'type', label: '类型', type: 'select', options: ['个人成长', '技术', '效率', '思维', '生活', '其他'], required: true },
       { key: 'url', label: '链接', type: 'text', placeholder: 'https://...' },
-      { key: 'project_id', label: '关联项目', type: 'select', options: [], placeholder: '选择关联项目（可选）' },
+      { key: 'goal_id', label: '关联目标', type: 'select', options: [], placeholder: '选择关联目标（可选）' },
       { key: 'description', label: '描述', type: 'textarea', placeholder: '资料内容简介...' },
       { key: 'tags', label: '搜索标签', type: 'tags', presetOptions: ['重要', '待读', '已读', '工具', '参考', '灵感'], placeholder: '添加标签便于搜索...' },
       { key: 'rating', label: '评分', type: 'rating' },
@@ -183,7 +170,7 @@ export const MODULES: Record<string, ModuleConfig> = {
       { key: 'title', label: '复盘标题', type: 'text', required: true, placeholder: '复盘主题' },
       { key: 'category', label: '复盘类型', type: 'select', dynamicCategories: 'lifeos_review_categories', required: true },
       { key: 'period', label: '复盘周期', type: 'text', placeholder: '如：2026年2月 / 第9周' },
-      { key: 'project_id', label: '关联项目', type: 'select', options: [], placeholder: '选择关联项目（可选）' },
+      { key: 'goal_id', label: '关联目标', type: 'select', options: [], placeholder: '选择关联目标（可选）' },
       { key: 'summary', label: '整体总结', type: 'textarea', placeholder: '这段时间的整体情况...' },
       { key: 'achievements', label: '主要成就', type: 'textarea', placeholder: '完成了什么？有什么亮点？' },
       { key: 'improvements', label: '待改进', type: 'textarea', placeholder: '有什么不足？哪里可以做得更好？' },
@@ -214,6 +201,10 @@ export const HEALTH_LOG_FIELDS: any[] = [
   { key: 'note', label: '备注', type: 'textarea', placeholder: '身体状态如何？' },
 ];
 
+// 固定置顶的导航项：始终显示在侧边栏最前，且不可被拖拽调整顺序
+// 目标管理固定在任务管理下方
+export const PINNED_SIDEBAR_KEYS = ['dashboard', 'today', 'tasks', 'goals'];
+
 export const SIDEBAR_ITEMS = [
   { key: 'today', name: '今日工作台', icon: '🏠', color: '#0EA5E9' },
   { key: 'capture', name: '极速捕捉', icon: '⚡', color: '#F59E0B' },
@@ -230,7 +221,6 @@ export const SIDEBAR_ITEMS = [
   { key: 'achievements', name: '成就墙', icon: '🏆', color: '#F59E0B' },
   { key: 'milestones', name: '里程碑', icon: '🚩', color: '#10B981' },
   { key: 'tasks', name: '任务管理', icon: '✅', color: '#8B5CF6' },
-  { key: 'projects', name: '项目推进', icon: '📊', color: '#F97316' },
   { key: 'resources', name: '资料中心', icon: '📁', color: '#06B6D4' },
   { key: 'reviews', name: '成果复盘', icon: '🔄', color: '#EC4899' },
   { key: 'backup', name: '数据备份', icon: '💾', color: '#10B981' },

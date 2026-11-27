@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { getDb, saveDb } from '../db.js';
 import { authMiddleware, AuthenticatedRequest } from '../middleware/auth.js';
 import { normalizeKeyResults } from '@shared/schemas';
+import { syncGoalDerived, deleteDerivedForGoal } from '../goal-sync.js';
 
 const router = Router();
 
@@ -60,6 +61,7 @@ router.post('/api/goals', authMiddleware, async (req: AuthenticatedRequest, res)
     updated_at: new Date().toISOString()
   };
   (db.tables.goals ||= []).unshift(item);
+  syncGoalDerived(db, item, req.userId!);
   await saveDb();
 
   if (item.key_results && typeof item.key_results === 'string') {
@@ -90,6 +92,7 @@ router.put('/api/goals/:id', authMiddleware, async (req: AuthenticatedRequest, r
     key_results: newKeyResults,
     updated_at: new Date().toISOString()
   };
+  syncGoalDerived(db, list[idx], req.userId!);
   await saveDb();
 
   if (list[idx].key_results && typeof list[idx].key_results === 'string') {
@@ -100,7 +103,10 @@ router.put('/api/goals/:id', authMiddleware, async (req: AuthenticatedRequest, r
 
 router.delete('/api/goals/:id', authMiddleware, async (req: AuthenticatedRequest, res) => {
   const db = await getDb();
-  db.tables.goals = (db.tables.goals || []).filter((item: any) => !(item.id === Number(req.params.id) && item.user_id === req.userId));
+  const targetId = Number(req.params.id);
+  db.tables.goals = (db.tables.goals || []).filter((item: any) => !(item.id === targetId && item.user_id === req.userId));
+  // 删目标：级联删除自动派生的学习成长与任务；手动任务/资料/复盘仅解除关联
+  deleteDerivedForGoal(db, targetId, req.userId!);
   await saveDb();
   res.json({ success: true });
 });
@@ -151,6 +157,7 @@ router.patch('/api/goals/:id/toggle-kr', authMiddleware, async (req: Authenticat
 
   goal.key_results = JSON.stringify(keyResults);
   goal.updated_at = new Date().toISOString();
+  syncGoalDerived(db, goal, req.userId!);
   await saveDb();
 
   goal.key_results = keyResults;
@@ -198,7 +205,7 @@ router.patch('/api/goals/:id/krs/:krIndex', authMiddleware, async (req: Authenti
   }
 
   // 应用 patch（仅对允许的字段）
-  const allowedKeys = ['progress', 'actual_time', 'estimated_time', 'actual_result', 'title', 'type', 'done'];
+  const allowedKeys = ['progress', 'actual_time', 'estimated_time', 'actual_result', 'title', 'type', 'done', 'completion_status'];
   for (const k of allowedKeys) {
     if (patch && patch[k] !== undefined) {
       node[k] = patch[k];
@@ -214,6 +221,7 @@ router.patch('/api/goals/:id/krs/:krIndex', authMiddleware, async (req: Authenti
 
   goal.key_results = JSON.stringify(keyResults);
   goal.updated_at = new Date().toISOString();
+  syncGoalDerived(db, goal, req.userId!);
   await saveDb();
 
   goal.key_results = keyResults;

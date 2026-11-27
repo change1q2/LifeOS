@@ -16,7 +16,7 @@ app.get('*', (_req, res) => {
 attachErrorHandlers(app);
 
 const PORT = process.env.PORT || 3001;
-app.listen(PORT, () => {
+app.listen(PORT, '0.0.0.0', () => {
   console.log(`\n🚀 LifeOS Server running at http://localhost:${PORT}`);
   console.log(`📊 API endpoints at http://localhost:${PORT}/api`);
 });

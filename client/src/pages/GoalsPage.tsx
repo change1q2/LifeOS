@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { Plus, Trash2, Check, Edit3, GripVertical, Eye, Target, Clock, FileText, ChevronDown, ChevronRight } from 'lucide-react';
 import { api } from '../lib/api';
 import { useToast } from '../lib/hooks';
@@ -14,6 +15,14 @@ import { MODULES } from '../config/modules';
 import { formatDateFull, badgeColor, localDateStr } from '../lib/utils';
 import { useCategoryManager } from '../lib/useCategoryManager';
 import { normalizeKeyResult } from '@shared/schemas';
+import { progressFromTime, efficiencyTag, EFFICIENCY_TAG_STYLE, allLeafKRDone } from '../lib/kr-time';
+
+// 完成确认按钮：进行中 → 确定完成 → 已完成
+const COMPLETION_BTN: Record<string, { label: string; cls: string }> = {
+  in_progress: { label: '进行中', cls: 'bg-sky-100 text-sky-700 border-sky-200 hover:bg-sky-200' },
+  confirming: { label: '确定完成', cls: 'bg-amber-100 text-amber-700 border-amber-200 hover:bg-amber-200' },
+  done: { label: '已完成', cls: 'bg-emerald-100 text-emerald-700 border-emerald-200' },
+};
 import type { Goal } from '../types';
 
 const config = MODULES.goals;
@@ -69,11 +78,37 @@ const goalEstimatedTime = (krs: any[]): number => {
   return krs.reduce((s, kr) => s + krEstimatedTime(kr), 0);
 };
 
+// 状态实时计算：有进度→进行中，100%→已完成，完成满 7 天→已归档
+const goalStatus = (goal: Goal): 'todo' | 'in_progress' | 'done' | 'archived' => {
+  const pct = goalPct(goal.key_results as any[] || []);
+  if (pct >= 100) {
+    const doneAt = goal.completed_at || goal.updated_at;
+    if (!doneAt) return 'done';
+    const days = Math.floor((Date.now() - Date.parse(doneAt)) / 86400000);
+    return Number.isFinite(days) && days >= 7 ? 'archived' : 'done';
+  }
+  return pct > 0 ? 'in_progress' : 'todo';
+};
+
+const GOAL_STATUS_LABEL: Record<string, string> = {
+  todo: '待开始',
+  in_progress: '进行中',
+  done: '已完成',
+  archived: '已归档',
+};
+
+const GOAL_STATUS_COLOR: Record<string, string> = {
+  todo: 'bg-slate-100 text-slate-600',
+  in_progress: 'bg-amber-100 text-amber-700',
+  done: 'bg-emerald-100 text-emerald-700',
+  archived: 'bg-gray-200 text-gray-600',
+};
+
 // 递归 KR 树渲染（详情/卡片通用）
 function KRTreeItem({ kr, onToggle, onUpdateKR, path, accentColor }: {
   kr: any;
   onToggle: (krIndex: number, childIndex?: number, subChildIndex?: number) => void;
-  onUpdateKR: (path: number[], patch: { progress?: number; actual_time?: number; estimated_time?: number; actual_result?: string }) => void;
+  onUpdateKR: (path: number[], patch: { progress?: number; actual_time?: number; estimated_time?: number; actual_result?: string; completion_status?: 'in_progress' | 'confirming' | 'done' }) => void;
   path: number[];
   accentColor: string;
 }) {
@@ -90,6 +125,16 @@ function KRTreeItem({ kr, onToggle, onUpdateKR, path, accentColor }: {
   const leafProgress = Number(kr.progress) || 0;
   const leafActualTime = Number(kr.actual_time) || 0;
   const leafEstimatedTime = Number(kr.estimated_time) || 0;
+
+  // 时间变化：自动按 有效/预计 回填进度（允许 >100）；预计为 0 时保留手动进度
+  const updateTime = (field: 'actual_time' | 'estimated_time', value: number) => {
+    const nextActual = field === 'actual_time' ? value : leafActualTime;
+    const nextEstimated = field === 'estimated_time' ? value : leafEstimatedTime;
+    const patch: { actual_time?: number; estimated_time?: number; progress?: number } = { [field]: value };
+    const auto = progressFromTime(nextActual, nextEstimated);
+    if (auto !== null) patch.progress = auto;
+    onUpdateKR(path, patch);
+  };
 
   return (
     <div>
@@ -133,7 +178,7 @@ function KRTreeItem({ kr, onToggle, onUpdateKR, path, accentColor }: {
                     min={0}
                     step={0.5}
                     value={leafActualTime}
-                    onChange={e => onUpdateKR(path, { actual_time: Number(e.target.value) || 0 })}
+                    onChange={e => updateTime('actual_time', Number(e.target.value) || 0)}
                     className="w-[80px] h-6 py-0 text-[11px] px-1"
                   />
                   <span>h</span>
@@ -142,6 +187,21 @@ function KRTreeItem({ kr, onToggle, onUpdateKR, path, accentColor }: {
                 <span>{actualTime}h<span className="text-[10px] opacity-80 ml-0.5">（汇总）</span></span>
               )}
             </span>
+            {/* 完成确认按钮：进行中 → 确定完成 → 已完成；确定完成后才显示效率标签 */}
+            {isLeaf && (
+              <button
+                type="button"
+                data-kr-complete-btn
+                onClick={() => {
+                  const cur = kr.completion_status || 'in_progress';
+                  const next = cur === 'in_progress' ? 'confirming' : cur === 'confirming' ? 'done' : 'done';
+                  onUpdateKR(path, { completion_status: next });
+                }}
+                className={`inline-flex items-center rounded-full border px-1.5 py-0 text-[10px] font-medium shrink-0 ${COMPLETION_BTN[kr.completion_status || 'in_progress'].cls}`}
+              >
+                {COMPLETION_BTN[kr.completion_status || 'in_progress'].label}
+              </button>
+            )}
             {/* 预计时间 — 全类型通用 */}
             <span className="inline-flex items-center gap-1">
               <span>预计：</span>
@@ -152,7 +212,7 @@ function KRTreeItem({ kr, onToggle, onUpdateKR, path, accentColor }: {
                     min={0}
                     step={0.5}
                     value={leafEstimatedTime}
-                    onChange={e => onUpdateKR(path, { estimated_time: Number(e.target.value) || 0 })}
+                    onChange={e => updateTime('estimated_time', Number(e.target.value) || 0)}
                     className="w-[80px] h-6 py-0 text-[11px] px-1"
                   />
                   <span>h</span>
@@ -180,22 +240,19 @@ function KRTreeItem({ kr, onToggle, onUpdateKR, path, accentColor }: {
               </span>
             )}
           </div>
-          {/* 进度条：叶子百分比可编辑，父级只读 */}
-          <div className="flex items-center gap-2 mt-1">
+          {/* 进度条：由有效/预计时间自动推进，手动仍可编辑；允许 >100 */}
+          <div className="flex items-center gap-2 mt-1 flex-wrap">
             <div className="h-1.5 flex-1 rounded-full bg-muted overflow-hidden">
-              <div className="h-full rounded-full transition-all" style={{ width: `${progress}%`, backgroundColor: accentColor }} />
+              <div className="h-full rounded-full transition-all" style={{ width: `${Math.min(100, progress)}%`, backgroundColor: accentColor }} />
             </div>
             {isLeaf ? (
               <Input
                 type="number"
                 min={0}
-                max={100}
                 value={leafProgress}
                 onChange={e => {
                   let v = Number(e.target.value);
-                  if (isNaN(v)) v = 0;
-                  if (v < 0) v = 0;
-                  if (v > 100) v = 100;
+                  if (isNaN(v) || v < 0) v = 0;
                   onUpdateKR(path, { progress: v });
                 }}
                 className="w-[64px] h-6 py-0 text-[11px] px-1 text-right font-bold"
@@ -204,6 +261,14 @@ function KRTreeItem({ kr, onToggle, onUpdateKR, path, accentColor }: {
             ) : (
               <span className="text-[11px] font-bold whitespace-nowrap" style={{ color: accentColor }}>{progress}%<span className="text-[10px] font-normal opacity-80 ml-0.5">（汇总）</span></span>
             )}
+            {(() => {
+              // 只有点击"确定完成"进入已完成状态后，才显示提前/延迟完成标签
+              if ((kr.completion_status || 'in_progress') !== 'done') return null;
+              const tag = efficiencyTag(actualTime, estimatedTime);
+              return tag ? (
+                <span data-efficiency-tag className={`inline-flex items-center rounded-full border px-1.5 py-0 text-[10px] font-medium ${EFFICIENCY_TAG_STYLE[tag]}`}>{tag}</span>
+              ) : null;
+            })()}
           </div>
         </div>
       </div>
@@ -228,6 +293,13 @@ function KRTreeItem({ kr, onToggle, onUpdateKR, path, accentColor }: {
 
 export function GoalsPage() {
   const { show, ToastEl } = useToast();
+  const queryClient = useQueryClient();
+  // 目标变更后，所有读取 goals 的页面（任务页筛选栏等）以及联动的学习成长/任务都必须失效缓存
+  const invalidateLinked = () => {
+    queryClient.invalidateQueries({ queryKey: ['goals'] });
+    queryClient.invalidateQueries({ queryKey: ['learning'] });
+    queryClient.invalidateQueries({ queryKey: ['tasks'] });
+  };
   const [goals, setGoals] = useState<Goal[]>([]);
   const [loading, setLoading] = useState(true);
   const [formOpen, setFormOpen] = useState(false);
@@ -254,14 +326,9 @@ export function GoalsPage() {
 
   useEffect(() => { refresh(); }, []);
 
-  // 只保留未完成的 goal（进度 < 100% 或无 KR），已完成的已同步到关联模块和成就墙
-  const activeGoals = goals.filter(g => {
-    const krs = (g.key_results as any[]) || [];
-    if (krs.length === 0) return true; // 还没加 KR 也算进行中
-    return goalPct(krs) < 100;
-  });
-  const filtered = catMgr.getFilteredData(activeGoals);
-  const catCounts = catMgr.getCategoryCounts(activeGoals);
+  // 按实时状态展示全部目标（含已完成/已归档）
+  const filtered = catMgr.getFilteredData(goals);
+  const catCounts = catMgr.getCategoryCounts(goals);
 
   const dynamicFields = config.fields.map(f => {
     if (f.key === 'category' && f.dynamicCategories) {
@@ -395,7 +462,8 @@ export function GoalsPage() {
         show('目标创建成功！');
       }
 
-      if (linked_module && linked_category && !editing && createdGoal.id) {
+      // 学习成长改由后端在目标创建时自动同步，避免前端重复创建
+      if (linked_module !== '学习成长' && linked_module && linked_category && !editing && createdGoal.id) {
         try {
           const linkedRecord = await createLinkedTask(linked_module, linked_category, createdGoal);
           if (linkedRecord && linkedRecord.id) {
@@ -409,6 +477,7 @@ export function GoalsPage() {
 
       setFormOpen(false);
       setEditing(null);
+      invalidateLinked();
       refresh();
     } catch (err) {
       show('保存失败');
@@ -419,6 +488,7 @@ export function GoalsPage() {
     if (!confirm('确定删除这个目标？')) return;
     await api.delete('goals', id);
     show('已删除');
+    invalidateLinked();
     refresh();
   };
 
@@ -436,10 +506,11 @@ export function GoalsPage() {
     } catch (e) {
       console.error('Failed to sync linked task progress:', e);
     }
+    invalidateLinked();
   };
 
-  // 通用更新 KR 字段（progress / actual_time / estimated_time）
-  const updateKRField = async (goalId: number, path: number[], patch: { progress?: number; actual_time?: number; estimated_time?: number }) => {
+  // 通用更新 KR 字段（progress / actual_time / estimated_time / completion_status）
+  const updateKRField = async (goalId: number, path: number[], patch: { progress?: number; actual_time?: number; estimated_time?: number; completion_status?: 'in_progress' | 'confirming' | 'done' }) => {
     const [krIndex, childIndex, subChildIndex] = path;
     try {
       await api.updateKR(goalId, krIndex, patch, childIndex, subChildIndex);
@@ -458,6 +529,7 @@ export function GoalsPage() {
     } catch (e) {
       console.error('Failed to sync linked task progress:', e);
     }
+    invalidateLinked();
   };
 
   return (
@@ -572,6 +644,7 @@ export function GoalsPage() {
             const pct = goalPct(g.key_results as any[] || []);
             const actualH = goalActualTime(g.key_results as any[] || []);
             const estH = goalEstimatedTime(g.key_results as any[] || []);
+            const status = goalStatus(g);
             return (
               <Card key={g.id} className="border-l-4 p-5 group relative overflow-hidden hover:shadow-md transition-all hover:-translate-y-0.5 cursor-pointer" style={{ borderLeftColor: config.color }}>
                 <div className="flex items-start justify-between">
@@ -581,6 +654,7 @@ export function GoalsPage() {
                   >
                     <div className="text-base font-bold">{g.title}</div>
                     <Badge className={`mt-1 ${badgeColor(g.category)}`}>{g.category}</Badge>
+                    <Badge className={`mt-1 ml-1 ${GOAL_STATUS_COLOR[status]}`}>{GOAL_STATUS_LABEL[status]}</Badge>
                     {g.linked_module && (
                       <span className="inline-flex items-center gap-1 text-xs text-primary mt-1">
                         🔗 关联到 {g.linked_module}
@@ -604,16 +678,29 @@ export function GoalsPage() {
                     </button>
                   </div>
                 </div>
-                <div className="mt-2 text-[11px] text-muted-foreground flex items-center gap-1">
-                  <Clock className="w-3 h-3" /> 截止日期：{formatDateFull(g.deadline) || '未设定'}
+                <div className="mt-2 text-[11px] text-muted-foreground flex items-center gap-3 flex-wrap">
+                  <span className="flex items-center gap-1">
+                    <Clock className="w-3 h-3" /> 开始：{formatDateFull(g.start_date) || '未设定'}
+                  </span>
+                  <span className="flex items-center gap-1">
+                    <Clock className="w-3 h-3" /> 截止：{formatDateFull(g.deadline) || '未设定'}
+                  </span>
                 </div>
                 <div className="mt-3 h-2 overflow-hidden rounded-full bg-muted">
-                  <div className="h-full rounded-full transition-all duration-500" style={{ width: `${pct}%`, backgroundColor: config.color }} />
+                  <div className="h-full rounded-full transition-all duration-500" style={{ width: `${Math.min(100, pct)}%`, backgroundColor: config.color }} />
                 </div>
-                <div className="mt-1.5 text-xs font-bold text-muted-foreground flex items-center gap-2">
+                <div className="mt-1.5 text-xs font-bold text-muted-foreground flex items-center gap-2 flex-wrap">
                   <span>进度：{pct}%</span>
                   <span className="font-normal opacity-80">· 有效时间：{actualH}h</span>
                   <span className="font-normal opacity-80">· 预计：{estH}h</span>
+                  {(() => {
+                    // 目标整体效率标签：所有叶子 KR 都确定完成后才显示
+                    if (!allLeafKRDone((g.key_results as any[]) || [])) return null;
+                    const tag = efficiencyTag(actualH, estH);
+                    return tag ? (
+                      <span data-efficiency-tag className={`inline-flex items-center rounded-full border px-1.5 py-0 text-[10px] font-medium ${EFFICIENCY_TAG_STYLE[tag]}`}>{tag}</span>
+                    ) : null;
+                  })()}
                 </div>
                 {(g.key_results as any[])?.length > 0 && (
                   <div className="mt-3 space-y-1.5">

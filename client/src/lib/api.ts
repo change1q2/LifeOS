@@ -2,7 +2,7 @@ import { storageApi } from './storage';
 import { BACKUP_VERSION, BACKUP_APP, validateBackup, type BackupSnapshot } from '@shared/backup';
 
 // localStorage 扁平数据（StoredData）↔ 标准备份快照 的转换表
-const BACKUP_TABLES = ['learning','travel','achievements','mood','goals','health_habits','habit_records','health_logs','finance','social','insights','milestones','tasks','projects','resources','reviews'];
+const BACKUP_TABLES = ['learning','travel','achievements','mood','goals','health_habits','habit_records','health_logs','finance','social','insights','milestones','tasks','resources','reviews'];
 
 // ============ 服务器地址配置 ============
 const SERVER_URL_KEY = 'lifeos_server_url';
@@ -78,6 +78,7 @@ function getToken(): string | null {
 }
 
 async function detectBackend(): Promise<boolean> {
+  const token = getToken();
   try {
     const base = getBase();
     const controller = new AbortController();
@@ -85,12 +86,19 @@ async function detectBackend(): Promise<boolean> {
     const res = await fetch(`${base}/auth/me`, {
       headers: {
         'Content-Type': 'application/json',
-        'Authorization': `Bearer ${getToken() || ''}`
+        ...(token ? { 'Authorization': `Bearer ${token}` } : {})
       },
       signal: controller.signal,
     });
     clearTimeout(timeoutId);
-    if (res.status === 401 || res.ok) return true;
+    if (res.ok) return true;
+    if (res.status === 401) {
+      // 带 token 却 401 = token 失效(换浏览器/后端密钥轮换),清掉它;
+      // 能收到 401 本身证明后端在跑 → 视为可用,绝不降级种子数据。
+      // 跳转登录页交给 withFallback 的 401 分支统一处理。
+      if (token) clearSession();
+      return true;
+    }
     return false;
   } catch {
     return false;
@@ -112,6 +120,20 @@ async function ensureMode(): Promise<boolean> {
 
 export function resetMode() {
   _useApi = null;
+}
+
+// 会话失效统一处理:清掉凭证 + 整页跳登录页
+// 用 location.assign 而非 react-router navigate,强制重建 AuthProvider 内存态,否则会用旧的 user state 跳回业务页
+function clearSession(): void {
+  localStorage.removeItem('lifeos_token');
+  localStorage.removeItem('lifeos_user');
+  resetMode();
+}
+
+function redirectToLogin(): void {
+  if (typeof window !== 'undefined' && window.location.pathname !== '/login') {
+    window.location.assign('/login');
+  }
 }
 
 export function getMode(): 'api' | 'local' | 'unknown' {
@@ -148,7 +170,9 @@ async function request<T>(url: string, options?: RequestInit): Promise<T> {
         // ignore
       }
     }
-    throw new Error(msg);
+    const err = new Error(msg) as Error & { status?: number };
+    err.status = res.status;
+    throw err;
   }
 
   // 204 No Content
@@ -173,7 +197,15 @@ async function withFallback<T>(apiFn: () => Promise<T>, storageFn: () => T): Pro
   try {
     return await apiFn();
   } catch (e) {
-    // API 调用失败(后端挂了/网络不通/返回了 HTML),降级到 localStorage
+    const status = (e as Error & { status?: number }).status;
+    // 401 = 未认证(凭证失效),不是"后端故障"。降级到种子数据只会显示假数据,
+    // 正确做法是清会话重新登录。
+    if (status === 401) {
+      clearSession();
+      redirectToLogin();
+      throw e;
+    }
+    // 其余(网络错误/5xx/HTML)才是真正的后端不可用,降级到 localStorage
     console.warn('⚠️ LifeOS: API call failed, falling back to localStorage:', (e as Error).message);
     _useApi = false;
     return storageFn();

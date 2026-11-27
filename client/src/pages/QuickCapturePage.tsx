@@ -96,7 +96,7 @@ export function QuickCapturePage() {
             description: value,
             status: 'todo',
             priority,
-            project_id: null,
+            goal_id: null,
             due_date: dueDate || '',
             tags: [],
           },

@@ -5,7 +5,7 @@ import bcrypt from 'bcryptjs';
 import { getDbTurso, saveDbTurso, resetCachedTurso } from './db-turso.js';
 
 const DB_PATH = path.join(process.cwd(), 'data', 'lifeos.json');
-const TABLE_NAMES = ['learning', 'travel', 'achievements', 'mood', 'goals', 'health_habits', 'habit_records', 'health_logs', 'finance', 'social', 'insights', 'milestones', 'tasks', 'projects', 'resources', 'reviews'];
+const TABLE_NAMES = ['learning', 'travel', 'achievements', 'mood', 'goals', 'health_habits', 'habit_records', 'health_logs', 'finance', 'social', 'insights', 'milestones', 'tasks', 'resources', 'reviews'];
 
 export interface User { id: number; username: string; email: string; phone: string; password_hash: string; created_at: string; }
 export interface Database { users: User[]; tables: Record<string, any[]>; nextId: Record<string, number>; }

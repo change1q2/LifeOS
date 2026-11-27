@@ -5,14 +5,19 @@ export const ContentBlockSchema = z.union([
   z.object({ type: z.literal('image'), value: z.string(), caption: z.string().optional() }),
 ]);
 
-export const KeyResultSchema: z.ZodType<{ title: string; type?: '输入结果' | '输出结果' | '收获感悟'; done: boolean; progress?: number; estimated_time?: number; actual_time?: number; actual_result?: string; children?: KeyResult[] }> = z.lazy(() => z.object({
+// KR 完成确认状态：进行中 → 确定完成（待二次确认）→ 已完成（此时才显示提前/延迟完成标签）
+export type KRCompletionStatus = 'in_progress' | 'confirming' | 'done';
+
+export const KeyResultSchema: z.ZodType<{ title: string; type?: '输入结果' | '输出结果' | '收获感悟'; done: boolean; progress?: number; estimated_time?: number; actual_time?: number; actual_result?: string; completion_status?: KRCompletionStatus; children?: KeyResult[] }> = z.lazy(() => z.object({
   title: z.string(),
   type: z.enum(['输入结果','输出结果','收获感悟']).optional(),
   done: z.boolean(),
-  progress: z.number().min(0).max(100).optional(),
+  // 进度允许 >100：有效时间超过预计时间时如实反映，前端用"延迟完成"标签标记
+  progress: z.number().min(0).optional(),
   estimated_time: z.number().optional(),
   actual_time: z.number().optional(),
   actual_result: z.string().optional(),
+  completion_status: z.enum(['in_progress', 'confirming', 'done']).optional(),
   children: z.array(KeyResultSchema).optional(),
 }));
 
@@ -21,6 +26,7 @@ export const LearningSchema = z.object({
   category: z.string(),
   title: z.string(),
   source: z.string(),
+  source_goal_id: z.number().optional(),
   start_date: z.string(),
   end_date: z.string(),
   duration_hours: z.number(),
@@ -78,13 +84,22 @@ export const MoodSchema = z.object({
   updated_at: z.string().optional(),
 });
 
+// 轻量成员：自由文本，不接真实账号（软引用键为 name）
+export const MemberSchema = z.object({
+  name: z.string(),
+  role: z.string().optional(),
+});
+
 export const GoalSchema = z.object({
   id: z.number().optional(),
   title: z.string(),
   category: z.string(),
+  start_date: z.string().optional(),
   deadline: z.string(),
   key_results: KeyResultSchema.array(),
+  completed_at: z.string().optional(),
   note: z.string(),
+  members: z.array(MemberSchema).optional(),
   linked_module: z.string().optional(),
   linked_category: z.string().optional(),
   linked_id: z.number().optional(),
@@ -170,12 +185,6 @@ export const MilestoneSchema = z.object({
   updated_at: z.string().optional(),
 });
 
-// 轻量成员：自由文本，不接真实账号（软引用键为 name）
-export const MemberSchema = z.object({
-  name: z.string(),
-  role: z.string().optional(),
-});
-
 // 真实文件附件：二进制存磁盘，此处仅存元数据
 export const AttachmentSchema = z.object({
   name: z.string(),
@@ -192,26 +201,16 @@ export const TaskSchema = z.object({
   description: z.string(),
   status: z.enum(['todo', 'in_progress', 'done', 'archived']),
   priority: z.enum(['low', 'medium', 'high']),
-  project_id: z.number().nullable(),
+  goal_id: z.number().nullable(),
+  derived_from_goal: z.boolean().optional(),
+  goal_start_date: z.string().optional(),
+  goal_end_date: z.string().optional(),
   due_date: z.string(),
   due_time: z.string().optional(),  // "HH:mm"，工作台展示"今天 10:00"
   tags: z.string().array().optional(),
   assignee: z.string().optional(),              // 指派成员名（软引用 members[].name）
   attachments: z.array(AttachmentSchema).optional(),
   completed_at: z.string().optional(),
-  created_at: z.string().optional(),
-  updated_at: z.string().optional(),
-});
-
-export const ProjectSchema = z.object({
-  id: z.number().optional(),
-  name: z.string(),
-  description: z.string(),
-  status: z.enum(['planning', 'active', 'paused', 'completed', 'cancelled']),
-  start_date: z.string(),
-  deadline: z.string(),
-  color: z.string().optional(),
-  members: z.array(MemberSchema).optional(),
   created_at: z.string().optional(),
   updated_at: z.string().optional(),
 });
@@ -225,7 +224,7 @@ export const ResourceSchema = z.object({
   description: z.string(),
   rating: z.number(),
   tags: z.string().array().optional(),
-  project_id: z.number().nullable().optional(),
+  goal_id: z.number().nullable().optional(),
   attachments: z.array(AttachmentSchema).optional(),
   created_at: z.string().optional(),
   updated_at: z.string().optional(),
@@ -240,7 +239,7 @@ export const ReviewSchema = z.object({
   achievements: z.string(),
   improvements: z.string(),
   next_actions: z.string(),
-  project_id: z.number().nullable().optional(),
+  goal_id: z.number().nullable().optional(),
   resource_ids: z.array(z.number()).optional(),
   created_at: z.string().optional(),
   updated_at: z.string().optional(),
@@ -284,7 +283,6 @@ export type Social = z.infer<typeof SocialSchema>;
 export type Insight = z.infer<typeof InsightSchema>;
 export type Milestone = z.infer<typeof MilestoneSchema>;
 export type Task = z.infer<typeof TaskSchema>;
-export type Project = z.infer<typeof ProjectSchema>;
 export type Resource = z.infer<typeof ResourceSchema>;
 export type Review = z.infer<typeof ReviewSchema>;
 
@@ -299,6 +297,7 @@ export function normalizeKeyResult(kr: any): KeyResult {
     estimated_time: typeof kr?.estimated_time === 'number' ? kr.estimated_time : 0,
     actual_time: typeof kr?.actual_time === 'number' ? kr.actual_time : 0,
     actual_result: kr?.actual_result ?? '',
+    completion_status: (kr?.completion_status === 'confirming' || kr?.completion_status === 'done') ? kr.completion_status : 'in_progress',
     children: Array.isArray(kr?.children) ? kr.children.map(normalizeKeyResult) : undefined,
   } as any;
 }

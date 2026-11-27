@@ -18,17 +18,16 @@ export interface TimelineEvent {
   navigateTo: string;
 }
 
-// 全局时间线覆盖的模块（比 useTimelineData 多 tasks/projects/resources/reviews）
+// 全局时间线覆盖的模块（比 useTimelineData 多 tasks/goals/resources/reviews）
 const MODULE_KEYS = [
-  'tasks', 'projects', 'resources', 'reviews', 'insights', 'milestones',
-  'learning', 'travel', 'achievements', 'mood', 'goals', 'finance', 'social',
+  'tasks', 'goals', 'resources', 'reviews', 'insights', 'milestones',
+  'learning', 'travel', 'achievements', 'mood', 'finance', 'social',
 ];
 
 function pickDate(e: any, key: string): string {
   const done = e.completed_at || e.completion_date;
   switch (key) {
     case 'tasks': return done || e.updated_at || e.due_date || e.created_at || '';
-    case 'projects': return e.updated_at || e.start_date || e.deadline || e.created_at || '';
     case 'resources': return e.updated_at || e.created_at || '';
     case 'reviews': return e.updated_at || e.created_at || '';
     case 'learning': return e.end_date || e.start_date || e.created_at || '';
@@ -55,8 +54,8 @@ function pickTitle(e: any, key: string): string {
 
 function pickSummary(e: any, key: string): string {
   switch (key) {
-    case 'tasks': return `${e.priority === 'high' ? '高优先级 · ' : ''}${e.status === 'done' ? '已完成' : e.status === 'in_progress' ? '进行中' : '待办'}${e.project_id ? ' · 关联项目' : ''}`;
-    case 'projects': return `${e.status || ''}${e.members?.length ? ` · ${e.members.length} 位成员` : ''}`;
+    case 'tasks': return `${e.priority === 'high' ? '高优先级 · ' : ''}${e.status === 'done' ? '已完成' : e.status === 'in_progress' ? '进行中' : '待办'}${e.goal_id ? ' · 关联目标' : ''}`;
+    case 'goals': return `${e.category || ''}${e.members?.length ? ` · ${e.members.length} 位成员` : ''}`;
     case 'resources': return `${e.category || ''}${e.type ? ' · ' + e.type : ''}`;
     case 'reviews': return `${e.category || ''}${e.period ? ' · ' + e.period : ''}`;
     case 'learning': return `${e.category || ''} · ${e.duration_hours || 0}小时`;
@@ -73,10 +72,9 @@ function pickStatus(e: any, key: string): { status: string; statusColor: string 
     done: '#10B981', completed: '#10B981', in_progress: '#F59E0B',
     active: '#0EA5E9', todo: '#9CA3AF', planning: '#9CA3AF', paused: '#9CA3AF',
   };
-  if (key === 'tasks' || key === 'projects') {
+  if (key === 'tasks') {
     const map: Record<string, string> = {
       todo: '待办', in_progress: '进行中', done: '已完成', archived: '已归档',
-      planning: '规划中', active: '进行中', paused: '已暂停', completed: '已完成', cancelled: '已取消',
     };
     return { status: map[e.status] || e.status || '', statusColor: STATUS_COLOR[e.status] || '#9CA3AF' };
   }

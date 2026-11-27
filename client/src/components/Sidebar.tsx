@@ -15,14 +15,14 @@ import {
   arrayMove,
 } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
-import { SIDEBAR_ITEMS } from '../config/modules';
+import { SIDEBAR_ITEMS, PINNED_SIDEBAR_KEYS } from '../config/modules';
 import { cn } from '../lib/utils';
 import { useAuth } from './AuthProvider';
 import { LogOut, Sprout, Menu, X } from 'lucide-react';
 
 const STORAGE_KEY = 'lifeos_sidebar_order';
 
-function SortableItem({ item }: { item: typeof SIDEBAR_ITEMS[0] }) {
+function SortableItem({ item, pinned = false }: { item: typeof SIDEBAR_ITEMS[0]; pinned?: boolean }) {
   const {
     attributes,
     listeners,
@@ -30,10 +30,10 @@ function SortableItem({ item }: { item: typeof SIDEBAR_ITEMS[0] }) {
     transform,
     transition,
     isDragging,
-  } = useSortable({ id: item.key });
+  } = useSortable({ id: item.key, disabled: pinned });
 
   const style = {
-    transform: CSS.Transform.toString(transform),
+    transform: pinned ? undefined : CSS.Transform.toString(transform),
     transition,
   };
 
@@ -41,10 +41,11 @@ function SortableItem({ item }: { item: typeof SIDEBAR_ITEMS[0] }) {
     <div
       ref={setNodeRef}
       style={style}
-      {...attributes}
-      {...listeners}
+      {...(pinned ? {} : attributes)}
+      {...(pinned ? {} : listeners)}
       className={cn(
         'group relative flex items-center gap-2.5 rounded-md px-3.5 py-2.5 my-0.5 text-[13.5px] font-medium transition-all',
+        pinned ? 'cursor-default' : 'cursor-grab active:cursor-grabbing',
         isDragging && 'opacity-50 shadow-lg shadow-indigo-500/25 scale-[1.02] z-50'
       )}
     >
@@ -74,27 +75,35 @@ function SortableItem({ item }: { item: typeof SIDEBAR_ITEMS[0] }) {
   );
 }
 
+// 固定项始终置顶，并按 PINNED_SIDEBAR_KEYS 的顺序排列
+const PINNED_ITEMS = PINNED_SIDEBAR_KEYS
+  .map((key) => SIDEBAR_ITEMS.find((item) => item.key === key))
+  .filter((item): item is typeof SIDEBAR_ITEMS[0] => Boolean(item));
+const PINNED_KEY_SET = new Set(PINNED_SIDEBAR_KEYS);
+// 可拖拽项：初始顺序沿用 SIDEBAR_ITEMS 中除固定项以外的相对顺序
+const DEFAULT_SORTABLE_ITEMS = SIDEBAR_ITEMS.filter((item) => !PINNED_KEY_SET.has(item.key));
+
 export function Sidebar({ mobileOpen, onMobileClose }: { mobileOpen?: boolean; onMobileClose?: () => void }) {
   const navigate = useNavigate();
   const { logout, user } = useAuth();
-  const [items, setItems] = useState(SIDEBAR_ITEMS);
+  const [items, setItems] = useState(DEFAULT_SORTABLE_ITEMS);
 
   useEffect(() => {
     const savedOrder = localStorage.getItem(STORAGE_KEY);
     if (savedOrder) {
       try {
-        const order = JSON.parse(savedOrder);
-        const orderedItems = [...SIDEBAR_ITEMS].sort((a, b) => {
+        const order = JSON.parse(savedOrder) as string[];
+        const orderedItems = [...DEFAULT_SORTABLE_ITEMS].sort((a, b) => {
           const indexA = order.indexOf(a.key);
           const indexB = order.indexOf(b.key);
-          return indexA - indexB;
+          return (indexA < 0 ? 999 : indexA) - (indexB < 0 ? 999 : indexB);
         });
         setItems(orderedItems);
       } catch {
-        setItems(SIDEBAR_ITEMS);
+        setItems(DEFAULT_SORTABLE_ITEMS);
       }
     } else {
-      setItems(SIDEBAR_ITEMS);
+      setItems(DEFAULT_SORTABLE_ITEMS);
     }
   }, []);
 
@@ -160,12 +169,20 @@ export function Sidebar({ mobileOpen, onMobileClose }: { mobileOpen?: boolean; o
         </div>
 
         <nav className="flex-1 overflow-y-auto px-2.5 py-3">
+          {/* 固定置顶项：总览仪表盘 / 今日工作台 / 任务管理 / 目标管理 */}
+          <div className="flex flex-col gap-0">
+            {PINNED_ITEMS.map((item) => (
+              <SortableItem key={item.key} item={item} pinned />
+            ))}
+          </div>
+          {/* 分隔线：区分固定区与可自定义排序区 */}
+          {items.length > 0 && <div className="my-2 mx-3 border-t border-white/8" />}
           <DndContext
             sensors={sensors}
             collisionDetection={closestCenter}
             onDragEnd={handleDragEnd}
           >
-            <div className="flex flex-col gap-0" style={{ minHeight: '100%' }}>
+            <div className="flex flex-col gap-0">
               {items.map((item) => (
                 <SortableItem key={item.key} item={item} />
               ))}

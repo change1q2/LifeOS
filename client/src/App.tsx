@@ -15,7 +15,6 @@ import { FinancePage } from './pages/FinancePage';
 import { MilestonesPage } from './pages/MilestonesPage';
 import { DownloadPage } from './pages/DownloadPage';
 import { TasksPage } from './pages/TasksPage';
-import { ProjectsPage } from './pages/ProjectsPage';
 import { TodayPage } from './pages/TodayPage';
 import { BackupPage } from './pages/BackupPage';
 import { QuickCapturePage } from './pages/QuickCapturePage';
@@ -60,7 +59,6 @@ function Layout() {
           <Route path="/backup" element={<BackupPage />} />
           <Route path="/download" element={<DownloadPage />} />
           <Route path="/tasks" element={<TasksPage />} />
-          <Route path="/projects" element={<ProjectsPage />} />
           <Route path="/resources" element={<GenericListPage module="resources" categoryConfig={{
             storageKey: 'lifeos_resource_categories',
             defaults: ['书籍', '工具', '文档', '视频', '文章', '网站', '其他'],

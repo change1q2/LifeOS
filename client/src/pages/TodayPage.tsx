@@ -16,7 +16,7 @@ import {
 } from '../lib/utils';
 import { useToast } from '../lib/hooks';
 import { collectActivityDates, computeWAD, avgCaptureSeconds } from '../lib/metrics';
-import type { Task, Project, Resource, Review, Insight, Learning } from '../types';
+import type { Task, Goal, Resource, Review, Insight, Learning } from '../types';
 
 type SearchHit = { id: number; title: string; module: string; date: string; sub?: string };
 
@@ -26,7 +26,7 @@ export function TodayPage() {
   const { show, ToastEl } = useToast();
 
   const [tasks, setTasks] = useState<Task[]>([]);
-  const [projects, setProjects] = useState<Project[]>([]);
+  const [goals, setGoals] = useState<Goal[]>([]);
   const [resources, setResources] = useState<Resource[]>([]);
   const [reviews, setReviews] = useState<Review[]>([]);
   const [insights, setInsights] = useState<Insight[]>([]);
@@ -39,7 +39,7 @@ export function TodayPage() {
     try {
       const [t, p, r, rv, ins, lr, mood, ach, fin, hlog, hhabit] = await Promise.all([
         api.list<Task>('tasks'),
-        api.list<Project>('projects'),
+        api.list<Goal>('goals'),
         api.list<Resource>('resources'),
         api.list<Review>('reviews'),
         api.list<Insight>('insights'),
@@ -47,13 +47,13 @@ export function TodayPage() {
         api.list<any>('mood'),
         api.list<any>('achievements'),
         api.list<any>('finance'),
-        api.list<any>('health_logs'),
-        api.list<any>('health_habits'),
+        api.listLogs<any>(),
+        api.listHabits<any>(),
       ]);
-      setTasks(t); setProjects(p); setResources(r); setReviews(rv); setInsights(ins); setLearning(lr);
+      setTasks(t); setGoals(p); setResources(r); setReviews(rv); setInsights(ins); setLearning(lr);
       // WAD：按模块映射聚合活动日期
       setActivityDates(collectActivityDates({
-        tasks: t, projects: p, resources: r, reviews: rv, insights: ins, learning: lr,
+        tasks: t, goals: p, resources: r, reviews: rv, insights: ins, learning: lr,
         mood, achievements: ach, finance: fin, health_logs: hlog, health_habits: hhabit,
       }));
     } finally {
@@ -108,14 +108,20 @@ export function TodayPage() {
     captureAvg: avgCaptureSeconds(),
   }), [activityDates]);
 
-  // 进行中项目 + 任务进度
-  const activeProjects = useMemo(() => {
-    return projects.filter(p => p.status === 'active').map(p => {
-      const list = tasks.filter(t => t.project_id === p.id);
-      const done = list.filter(t => t.status === 'done').length;
-      return { ...p, total: list.length, done, percent: list.length ? Math.round(done / list.length * 100) : 0 };
-    });
-  }, [projects, tasks]);
+  // 目标进度：按关键结果(KR)的平均进度计算，未完成目标按进度降序展示
+  const activeGoals = useMemo(() => {
+    const pctOf = (krs: any[] = []) => krs.length ? Math.round(krs.reduce((s, k) => s + (Number(k?.progress) || 0), 0) / krs.length) : 0;
+    const GOAL_COLORS = ['#10B981', '#8B5CF6', '#0EA5E9', '#F59E0B', '#EC4899', '#F43F5E'];
+    const colorOf = (title: string) => {
+      let h = 0;
+      for (const ch of title || '') h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+      return GOAL_COLORS[h % GOAL_COLORS.length];
+    };
+    return goals.map(g => {
+      const krs = (g.key_results as any[]) || [];
+      return { ...g, percent: pctOf(krs), color: colorOf(g.title) };
+    }).filter(g => g.percent < 100).sort((a, b) => b.percent - a.percent);
+  }, [goals]);
 
   // 最近更新：聚合资料/复盘/感悟/任务
   const recent = useMemo(() => {
@@ -127,12 +133,12 @@ export function TodayPage() {
     return items.filter(i => i.date).sort((a, b) => b.date.localeCompare(a.date)).slice(0, 5);
   }, [resources, reviews, insights, tasks]);
 
-  // 全局搜索：跨任务/项目/资料/复盘/感悟
+  // 全局搜索：跨任务/目标/资料/复盘/感悟
   const searchHits = useMemo<SearchHit[]>(() => {
     if (!query.trim()) return [];
     const groups: { items: any[]; module: string; titleKey: string }[] = [
       { items: tasks, module: 'tasks', titleKey: 'title' },
-      { items: projects, module: 'projects', titleKey: 'name' },
+      { items: goals, module: 'goals', titleKey: 'title' },
       { items: resources, module: 'resources', titleKey: 'title' },
       { items: reviews, module: 'reviews', titleKey: 'title' },
       { items: insights, module: 'insights', titleKey: 'title' },
@@ -148,7 +154,7 @@ export function TodayPage() {
       });
     });
     return hits.slice(0, 12);
-  }, [query, tasks, projects, resources, reviews, insights]);
+  }, [query, tasks, goals, resources, reviews, insights]);
 
   const toggleTask = async (task: Task) => {
     const done = task.status !== 'done';
@@ -182,7 +188,7 @@ export function TodayPage() {
           <p className="text-[13px] text-muted-foreground mt-1">{formatDateFull(now.toISOString())} · 今天也按节奏推进吧</p>
         </div>
         <div className="w-full md:w-80 relative">
-          <SearchInput value={query} onChange={setQuery} placeholder="搜索任务、项目、资料、复盘..." />
+          <SearchInput value={query} onChange={setQuery} placeholder="搜索任务、目标、资料、复盘..." />
           {query.trim() && (
             <div className="absolute z-30 top-full mt-2 w-full rounded-lg border border-border bg-card shadow-xl overflow-hidden">
               {searchHits.length > 0 ? searchHits.map((hit, i) => (
@@ -233,7 +239,7 @@ export function TodayPage() {
         </div>
       </div>
 
-      {/* 今日待办 + 项目进度 */}
+      {/* 今日待办 + 目标管理 */}
       <div className="grid gap-5 lg:grid-cols-2">
         {/* 今日待办 */}
         <Card className="p-5">
@@ -259,7 +265,7 @@ export function TodayPage() {
                         ? <CheckCircle2 className="h-5 w-5 text-emerald-500" />
                         : <Circle className="h-5 w-5 text-muted-foreground/50 group-hover:text-primary transition-colors" />}
                     </button>
-                    <button onClick={() => navigate(`/tasks?project=${task.project_id || ''}`)} className="flex-1 text-left min-w-0 cursor-pointer">
+                    <button onClick={() => navigate(`/tasks?goal=${task.goal_id || ''}`)} className="flex-1 text-left min-w-0 cursor-pointer">
                       <div className={`text-[13px] font-medium truncate ${done ? 'line-through text-muted-foreground' : ''}`}>{task.title}</div>
                     </button>
                     <span className={`text-[11px] shrink-0 ${dueDateLabel(task.due_date) === '今天' ? 'text-orange-500' : 'text-muted-foreground'}`}>
@@ -274,36 +280,36 @@ export function TodayPage() {
           )}
         </Card>
 
-        {/* 项目进度 */}
+        {/* 目标管理 */}
         <Card className="p-5">
           <div className="mb-4 flex items-center justify-between">
-            <h3 className="text-sm font-bold">项目进度</h3>
+            <h3 className="text-sm font-bold">目标管理</h3>
             <button
-              onClick={() => navigate('/projects?new=1')}
+              onClick={() => navigate('/goals?new=1')}
               className="flex items-center gap-1 text-xs font-semibold text-primary hover:underline cursor-pointer"
             >
-              <Plus className="h-3.5 w-3.5" /> 新建项目
+              <Plus className="h-3.5 w-3.5" /> 新建目标
             </button>
           </div>
-          {activeProjects.length > 0 ? (
+          {activeGoals.length > 0 ? (
             <div className="space-y-3">
-              {activeProjects.slice(0, 5).map(p => (
-                <button key={p.id} onClick={() => navigate(`/tasks?project=${p.id}`)} className="w-full text-left cursor-pointer group">
+              {activeGoals.slice(0, 5).map(g => (
+                <button key={g.id} onClick={() => navigate(`/goals`)} className="w-full text-left cursor-pointer group">
                   <div className="mb-1 flex items-center justify-between text-[13px]">
                     <span className="flex items-center gap-2 font-medium truncate">
-                      <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: p.color || '#8B5CF6' }} />
-                      {p.name}
+                      <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: g.color }} />
+                      {g.title}
                     </span>
-                    <span className="font-bold shrink-0" style={{ color: p.color || '#8B5CF6' }}>{p.percent}%</span>
+                    <span className="font-bold shrink-0" style={{ color: g.color }}>{g.percent}%</span>
                   </div>
                   <div className="h-2 w-full rounded-full bg-muted overflow-hidden">
-                    <div className="h-full rounded-full transition-all duration-300" style={{ width: `${p.percent}%`, backgroundColor: p.color || '#8B5CF6' }} />
+                    <div className="h-full rounded-full transition-all duration-300" style={{ width: `${g.percent}%`, backgroundColor: g.color }} />
                   </div>
                 </button>
               ))}
             </div>
           ) : (
-            <EmptyBlock text="还没有进行中的项目" action="新建项目" onClick={() => navigate('/projects?new=1')} />
+            <EmptyBlock text="还没有进行中的目标" action="新建目标" onClick={() => navigate('/goals?new=1')} />
           )}
         </Card>
       </div>

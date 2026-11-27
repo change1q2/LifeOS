@@ -1,10 +1,8 @@
 import { useState } from 'react';
-import { Plus, Trash2, Edit3, GripVertical, Eye, BookOpen, Calendar, Clock } from 'lucide-react';
-import { useModuleData, useToast } from '../lib/hooks';
-import { api } from '../lib/api';
+import { useNavigate } from 'react-router-dom';
+import { Plus, Trash2, Edit3, GripVertical, Eye, BookOpen, Calendar, Clock, Target } from 'lucide-react';
+import { useModuleData } from '../lib/hooks';
 import { MODULES } from '../config/modules';
-import { useQueryClient } from '@tanstack/react-query';
-import { EntryForm } from '../components/EntryForm';
 import { Button } from '../components/ui/Button';
 import { Card } from '../components/ui/Card';
 import { Badge } from '../components/ui/Badge';
@@ -13,45 +11,17 @@ import { Dialog } from '../components/ui/Dialog';
 import { Input } from '../components/ui/Input';
 import { DetailView } from '../components/ui/DetailView';
 import { CategoryIcon } from '../components/CategoryIcon';
-import { formatDate, badgeColor, localDateStr } from '../lib/utils';
+import { formatDate, badgeColor } from '../lib/utils';
+import { efficiencyTag, EFFICIENCY_TAG_STYLE } from '../lib/kr-time';
 import { useCategoryManager } from '../lib/useCategoryManager';
-import type { LucideIcon } from 'lucide-react';
-
-// Check if learning completed achievements exist (to avoid duplicates)
-async function ensureAchievement(item: any, existingAchievements: any[]) {
-  if (item.progress !== 100) return;
-
-  const exists = existingAchievements.some(
-    (a: any) => a.source_module === 'learning' && a.source_id === item.id
-  );
-  if (exists) return;
-
-  await api.create('achievements', {
-    title: item.title,
-    module: '学习成长',
-    category: item.category || '',
-    subcategory: '',
-    source_id: item.id,
-    source_module: 'learning',
-    source_title: item.title,
-    parent_id: null,
-    date: localDateStr(),
-    description: item.notes || '',
-    feeling: item.self_rating ? `自我评分：${item.self_rating}分` : '',
-  });
-}
 
 const config = MODULES.learning;
 
 export function LearningPage() {
-  const { data, loading, create, update, delete: deleteItem } = useModuleData<any>('learning');
-  const { data: achievements } = useModuleData<any>('achievements');
-  const { show, ToastEl } = useToast();
-  const queryClient = useQueryClient();
-
-  const [formOpen, setFormOpen] = useState(false);
-  const [editing, setEditing] = useState<any>(null);
+  const { data, loading } = useModuleData<any>('learning');
+  const navigate = useNavigate();
   const [detailItem, setDetailItem] = useState<any>(null);
+  const [syncedOnly, setSyncedOnly] = useState(false);
 
   const catMgr = useCategoryManager({
     storageKey: 'lifeos_skill_categories',
@@ -64,46 +34,15 @@ export function LearningPage() {
     sectionTitle: '技能树分类',
   });
 
-  const filtered = catMgr.getFilteredData(data);
-  const catCounts = catMgr.getCategoryCounts(data);
+  // 最新创建的排在最上面（后端已按 id 降序，这里显式保证不受缓存顺序影响）
+  const sortedData = [...data].sort((a: any, b: any) => (Number(b.id) || 0) - (Number(a.id) || 0));
+  // 目标同步记录：其分类可能来自目标类别，不一定落在技能树分类里；"只看目标同步"可绕过分类筛选，保证可见
+  const syncedCount = sortedData.filter((x: any) => x.source_goal_id).length;
+  const filtered = syncedOnly
+    ? sortedData.filter((x: any) => x.source_goal_id)
+    : catMgr.getFilteredData(sortedData);
+  const catCounts = catMgr.getCategoryCounts(sortedData);
 
-  const handleAdd = (cat?: string) => {
-    setEditing(null);
-    if (cat) catMgr.selectCategory(cat);
-    setFormOpen(true);
-  };
-
-  const handleEdit = (item: any) => {
-    setEditing(item);
-    setFormOpen(true);
-  };
-
-  const handleSave = async (formData: any) => {
-    try {
-      if (editing) {
-        update(editing.id, formData);
-        show('更新成功！');
-        await ensureAchievement({ ...editing, ...formData }, achievements);
-      } else {
-        const createdItem = await api.create<{ id: number }>('learning', formData);
-        show('记录成功！');
-        await ensureAchievement({ ...formData, id: createdItem.id }, achievements);
-        queryClient.invalidateQueries({ queryKey: ['learning'] });
-      }
-      setFormOpen(false);
-      setEditing(null);
-    } catch {
-      show('保存失败，请重试');
-    }
-  };
-
-  const handleDelete = (id: number) => {
-    if (!confirm('确定删除这条学习记录吗？')) return;
-    deleteItem(id);
-    show('已删除');
-  };
-
-  // Progress bar color
   const progressColor = (pct: number) => {
     if (pct >= 80) return 'bg-emerald-500';
     if (pct >= 50) return 'bg-sky-500';
@@ -114,18 +53,36 @@ export function LearningPage() {
   return (
     <div className="animate-fadeIn">
       {/* Header */}
-      <div className="mb-6 flex items-center justify-between">
+      <div className="mb-4 flex items-center justify-between">
         <div className="flex items-center gap-3">
           <div className="flex h-11 w-11 items-center justify-center rounded-xl" style={{ backgroundColor: config.color + '20' }}>
             <BookOpen className="w-5 h-5" style={{ color: config.color }} />
           </div>
           <div>
             <h2 className="text-xl font-bold tracking-tight">学习成长</h2>
-            <p className="text-xs text-muted-foreground">按技能树分类，记录每一份知识的积累</p>
+            <p className="text-xs text-muted-foreground">由目标管理自动同步，按技能树分类查看</p>
           </div>
         </div>
-        <Button onClick={() => handleAdd()} style={{ backgroundColor: config.color }}>
-          <Plus className="h-4 w-4" /> 添加记录
+        <Button onClick={() => navigate('/goals')} style={{ backgroundColor: config.color }}>
+          <Plus className="h-4 w-4" /> 去目标管理创建
+        </Button>
+      </div>
+
+      <div className="mb-5 rounded-lg border border-border/60 bg-primary/5 px-4 py-3 text-xs text-muted-foreground flex items-center gap-3 flex-wrap">
+        <span className="flex-1 min-w-[240px]">
+          学习成长不能独立创建。请在「目标管理」新增目标，系统会自动生成对应学习记录；有效时长为目标关键结果的「有效时间」之和，学习进度由有效/预计时间计算。
+        </span>
+        <span data-synced-count className="inline-flex items-center gap-1 rounded-full bg-primary/10 px-2.5 py-1 font-medium text-primary whitespace-nowrap">
+          <Target className="w-3 h-3" /> 已同步 {syncedCount} 条目标记录
+        </span>
+        <Button
+          variant={syncedOnly ? 'default' : 'outline'}
+          size="sm"
+          data-synced-filter
+          onClick={() => setSyncedOnly(v => !v)}
+          className="whitespace-nowrap"
+        >
+          <Target className="h-3 w-3" /> {syncedOnly ? '显示全部' : '只看目标同步'}
         </Button>
       </div>
 
@@ -179,17 +136,19 @@ export function LearningPage() {
           <h3 className="text-base font-semibold text-foreground/80">
             {catMgr.selectedCategory ? `"${catMgr.selectedCategory}" 还没有学习记录` : '还没有学习记录'}
           </h3>
-          <p className="text-sm text-muted-foreground mt-1">点击右上角按钮开始记录吧！</p>
-          {catMgr.selectedCategory && (
-            <Button variant="outline" size="sm" className="mt-3" onClick={() => handleAdd(catMgr.selectedCategory!)}>
-              <Plus className="h-3 w-3" /> 在"{catMgr.selectedCategory}"添加
-            </Button>
-          )}
+          <p className="text-sm text-muted-foreground mt-1">到目标管理创建目标后，这里会自动同步学习记录。</p>
+          <Button variant="outline" size="sm" className="mt-3" onClick={() => navigate('/goals')}>
+            <Plus className="h-3 w-3" /> 前往目标管理
+          </Button>
         </Card>
       ) : (
         <div className="grid gap-4 [grid-template-columns:repeat(auto-fill,minmax(320px,1fr))]">
           {filtered.map((item: any) => {
             const pct = item.progress || 0;
+            // 只有在目标管理里点"确定完成"后，同步记录才显示提前/延迟完成标签
+            const tag = item.completion_confirmed
+              ? efficiencyTag(item.duration_hours || 0, item.estimated_hours || 0)
+              : null;
             return (
               <Card
                 key={item.id}
@@ -200,48 +159,27 @@ export function LearningPage() {
                   <div className="flex items-start justify-between">
                     <div className="flex-1 pr-2 min-w-0">
                       {item.category && <Badge className={badgeColor(item.category)}>{item.category}</Badge>}
+                      {item.source_goal_id && <Badge className="ml-1 text-[10px]">🎯 目标同步</Badge>}
+                      {tag && <span data-efficiency-tag className={`ml-1 inline-flex items-center rounded-full border px-2 py-0.5 text-[10px] font-medium ${EFFICIENCY_TAG_STYLE[tag]}`}>{tag}</span>}
                       <div className="mt-1.5 text-sm font-bold leading-snug">{item.title}</div>
                     </div>
-                    <div className="flex items-center gap-0.5 shrink-0">
-                      <button
-                        onClick={(e) => { e.stopPropagation(); handleEdit(item); }}
-                        title="编辑"
-                        className="text-muted-foreground/60 hover:text-primary hover:bg-primary/10 transition-all rounded p-1.5 cursor-pointer"
-                      >
-                        <Edit3 className="h-4 w-4" />
-                      </button>
-                      <button
-                        onClick={(e) => { e.stopPropagation(); handleDelete(item.id); }}
-                        title="删除"
-                        className="text-muted-foreground/60 hover:text-destructive hover:bg-destructive/10 transition-all rounded p-1.5 cursor-pointer"
-                      >
-                        <Trash2 className="h-4 w-4" />
-                      </button>
-                    </div>
                   </div>
-
-                  {item.source && (
-                    <div className="mt-2 text-xs text-muted-foreground flex items-center gap-1">
-                      <BookOpen className="w-3 h-3" />
-                      {item.source}
-                    </div>
-                  )}
 
                   <div className="mt-1.5 flex items-center gap-3 text-xs text-muted-foreground">
                     {item.start_date && <span className="flex items-center gap-1"><Calendar className="w-3 h-3" /> {formatDate(item.start_date)}</span>}
                     {item.end_date && <span>→ {formatDate(item.end_date)}</span>}
-                    {item.duration_hours > 0 && <span className="flex items-center gap-1"><Clock className="w-3 h-3" /> {item.duration_hours}h</span>}
+                    <span className="flex items-center gap-1"><Clock className="w-3 h-3" /> 有效时长 {item.duration_hours || 0}h</span>
                   </div>
 
                   <div className="mt-3">
                     <div className="flex items-center justify-between text-xs mb-1">
-                      <span className="text-muted-foreground">进度</span>
+                      <span className="text-muted-foreground">学习进度</span>
                       <span className="font-bold" style={{ color: config.color }}>{pct}%</span>
                     </div>
                     <div className="h-2 rounded-full bg-gray-100 overflow-hidden">
                       <div
                         className={`h-full rounded-full transition-all duration-500 ${progressColor(pct)}`}
-                        style={{ width: `${pct}%` }}
+                        style={{ width: `${Math.min(100, pct)}%` }}
                       />
                     </div>
                   </div>
@@ -266,17 +204,6 @@ export function LearningPage() {
           })}
         </div>
       )}
-
-      {/* Entry Form */}
-      <EntryForm
-        open={formOpen}
-        onClose={() => { setFormOpen(false); setEditing(null); }}
-        onSave={handleSave}
-        title={`${editing ? '编辑' : '添加'}学习记录`}
-        fields={config.fields}
-        initialData={editing}
-        accentColor={config.color}
-      />
 
       {/* Category Management Dialog */}
       <Dialog
@@ -338,8 +265,6 @@ export function LearningPage() {
         fields={config.fields}
         accentColor={config.color}
       />
-
-      {ToastEl}
     </div>
   );
 }

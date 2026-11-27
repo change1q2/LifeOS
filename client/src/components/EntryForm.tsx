@@ -6,6 +6,7 @@ import { RatingInput } from './ui/Rating';
 import { Cascader } from './ui/Cascader';
 import { RichEditor } from './ui/RichEditor';
 import { cn, todayStr } from '../lib/utils';
+import { progressFromTime, efficiencyTag, EFFICIENCY_TAG_STYLE } from '../lib/kr-time';
 import { Plus, X, ChevronDown, ChevronRight } from 'lucide-react';
 import { getModuleCategories } from '../config/modules';
 import { getRegionsForCategory, getCategoryRangeHint } from '../data/regions';
@@ -31,6 +32,7 @@ interface KRNode {
   estimated_time: number;
   actual_time: number;
   actual_result: string;
+  completion_status: 'in_progress' | 'confirming' | 'done';
   children?: KRNode[];
 }
 
@@ -44,9 +46,17 @@ function defaultKR(): KRNode {
     estimated_time: 0,
     actual_time: 0,
     actual_result: '',
+    completion_status: 'in_progress',
     children: [],
   };
 }
+
+// 完成确认按钮：进行中 → 确定完成（待二次确认）→ 已完成（此时才显示效率标签）
+const COMPLETION_BTN: Record<string, { label: string; cls: string }> = {
+  in_progress: { label: '进行中', cls: 'bg-sky-100 text-sky-700 border-sky-200 hover:bg-sky-200' },
+  confirming: { label: '确定完成', cls: 'bg-amber-100 text-amber-700 border-amber-200 hover:bg-amber-200' },
+  done: { label: '已完成', cls: 'bg-emerald-100 text-emerald-700 border-emerald-200' },
+};
 
 // 递归 KR 行组件
 function KRRoW({ kr, depth, onChange, onRemove }: {
@@ -61,6 +71,14 @@ function KRRoW({ kr, depth, onChange, onRemove }: {
   const isParent = hasChildren;
 
   const updateField = (field: keyof KRNode, value: any) => onChange({ ...kr, [field]: value });
+
+  // 时间变化：自动按 有效/预计 回填进度（允许 >100）；预计为 0 时保留手动进度
+  const updateTime = (field: 'actual_time' | 'estimated_time', value: number) => {
+    const next = { ...kr, [field]: value } as KRNode;
+    const auto = progressFromTime(next.actual_time, next.estimated_time);
+    if (auto !== null) next.progress = auto;
+    onChange(next);
+  };
 
   const updateChild = (idx: number, newChild: KRNode) => {
     onChange({ ...kr, children: (kr.children || []).map((c, i) => i === idx ? newChild : c) });
@@ -150,7 +168,7 @@ function KRRoW({ kr, depth, onChange, onRemove }: {
             type="number"
             step="0.1"
             value={isParent ? aggActualTime : (kr.actual_time ?? 0)}
-            onChange={e => isLeaf && updateField('actual_time', Number(e.target.value))}
+            onChange={e => isLeaf && updateTime('actual_time', Number(e.target.value))}
             disabled={isParent}
             className={`w-20 ${sizeCls} ${isParent ? 'opacity-60' : ''}`}
             placeholder="小时"
@@ -158,6 +176,21 @@ function KRRoW({ kr, depth, onChange, onRemove }: {
           <span className="text-muted-foreground">h</span>
           {isParent && <span className="text-[10px] text-muted-foreground">(汇总)</span>}
         </label>
+        {/* 完成确认按钮：进行中 → 确定完成 → 已完成；确定完成后才在进度条显示效率标签 */}
+        {isLeaf && (
+          <button
+            type="button"
+            data-kr-complete-btn
+            onClick={() => {
+              const next = kr.completion_status === 'in_progress' ? 'confirming'
+                : kr.completion_status === 'confirming' ? 'done' : 'done';
+              updateField('completion_status', next);
+            }}
+            className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[10px] font-medium shrink-0 ${COMPLETION_BTN[kr.completion_status || 'in_progress'].cls}`}
+          >
+            {COMPLETION_BTN[kr.completion_status || 'in_progress'].label}
+          </button>
+        )}
         {/* 预计时间 — 全类型通用 */}
         <label className="flex items-center gap-1">
           <span className="text-muted-foreground">预计</span>
@@ -165,7 +198,7 @@ function KRRoW({ kr, depth, onChange, onRemove }: {
             type="number"
             step="0.1"
             value={isParent ? aggEstimatedTime : (kr.estimated_time ?? 0)}
-            onChange={e => isLeaf && updateField('estimated_time', Number(e.target.value))}
+            onChange={e => isLeaf && updateTime('estimated_time', Number(e.target.value))}
             disabled={isParent}
             className={`w-20 ${sizeCls} ${isParent ? 'opacity-60' : ''}`}
             placeholder="小时"
@@ -188,19 +221,19 @@ function KRRoW({ kr, depth, onChange, onRemove }: {
         )}
       </div>
 
-      {/* 进度条 */}
+      {/* 进度条：进度由有效/预计时间自动推进，手动仍可调整；允许 >100 */}
       <div className="px-2 pb-2">
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 flex-wrap">
           <input
             type="range"
             min="0"
-            max="100"
-            value={isParent ? aggProgress : (kr.progress ?? 0)}
+            max="200"
+            value={Math.min(200, isParent ? aggProgress : (kr.progress ?? 0))}
             onChange={e => isLeaf && updateField('progress', Number(e.target.value))}
             disabled={isParent}
             className="flex-1 h-2 rounded-full appearance-none cursor-pointer accent-emerald-500"
             style={{
-              background: `linear-gradient(to right, #10B981 ${isParent ? aggProgress : (kr.progress ?? 0)}%, #e5e7eb ${isParent ? aggProgress : (kr.progress ?? 0)}%)`,
+              background: `linear-gradient(to right, #10B981 ${Math.min(100, isParent ? aggProgress : (kr.progress ?? 0))}%, #e5e7eb ${Math.min(100, isParent ? aggProgress : (kr.progress ?? 0))}%)`,
               opacity: isParent ? 0.6 : 1,
             }}
           />
@@ -208,6 +241,14 @@ function KRRoW({ kr, depth, onChange, onRemove }: {
             {isParent ? aggProgress : (kr.progress ?? 0)}%
             {isParent && <span className="text-[10px] text-muted-foreground font-normal ml-1">(汇总)</span>}
           </span>
+          {(() => {
+            // 只有点击"确定完成"进入已完成状态后，才显示提前/延迟完成标签
+            if ((kr.completion_status || 'in_progress') !== 'done') return null;
+            const tag = efficiencyTag(isParent ? aggActualTime : kr.actual_time, isParent ? aggEstimatedTime : kr.estimated_time);
+            return tag ? (
+              <span data-efficiency-tag className={`inline-flex items-center rounded-full border px-1.5 py-0 text-[10px] font-medium ${EFFICIENCY_TAG_STYLE[tag]}`}>{tag}</span>
+            ) : null;
+          })()}
         </div>
       </div>
 
@@ -277,6 +318,7 @@ export function EntryForm({ open, onClose, onSave, title, fields, initialData, a
     estimated_time: typeof kr?.estimated_time === 'number' ? kr.estimated_time : 0,
     actual_time: typeof kr?.actual_time === 'number' ? kr.actual_time : 0,
     actual_result: kr?.actual_result ?? '',
+    completion_status: (kr?.completion_status === 'confirming' || kr?.completion_status === 'done') ? kr.completion_status : 'in_progress',
     children: Array.isArray(kr?.children) ? kr.children.map(normalizeKR) : [],
   });
 

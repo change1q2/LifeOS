@@ -3,6 +3,7 @@ import { promises as fs } from 'fs';
 import path from 'path';
 import { getDb, saveDb } from '../db.js';
 import { authMiddleware, AuthenticatedRequest } from '../middleware/auth.js';
+import { syncAllGoalDerived } from '../goal-sync.js';
 
 const router = Router();
 
@@ -22,17 +23,24 @@ async function cleanupAttachments(item: any) {
   }
 }
 
-const simpleTables = ['learning', 'travel', 'achievements', 'mood', 'finance', 'social', 'insights', 'milestones', 'tasks', 'projects', 'resources', 'reviews'];
+const simpleTables = ['learning', 'travel', 'achievements', 'mood', 'finance', 'social', 'insights', 'milestones', 'tasks', 'resources', 'reviews'];
 
 simpleTables.forEach(table => {
   router.get(`/api/${table}`, authMiddleware, async (req: AuthenticatedRequest, res) => {
     const db = await getDb();
+    // 打开页面时实时重算：目标区间含本日 → 派生任务，进度决定任务状态
+    if (table === 'tasks' || table === 'learning') {
+      if (syncAllGoalDerived(db, req.userId!)) await saveDb();
+    }
     const result = (db.tables[table] || []).filter((item: any) => item.user_id === req.userId)
       .sort((a: any, b: any) => (b.id || 0) - (a.id || 0));
     res.json(result);
   });
 
   router.post(`/api/${table}`, authMiddleware, async (req: AuthenticatedRequest, res) => {
+    if (table === 'learning') {
+      return res.status(400).json({ error: '学习成长记录由目标管理自动创建，不能独立新增' });
+    }
     const db = await getDb();
     const { id, user_id, created_at, updated_at, ...data } = req.body;
     const item = { 
@@ -65,15 +73,6 @@ simpleTables.forEach(table => {
     const targetId = Number(req.params.id);
     const list = db.tables[table] || [];
     const target = list.find((item: any) => item.id === targetId && item.user_id === req.userId);
-
-    // 删项目：把任务/资料/复盘中指向它的 project_id 置空，不删除关联记录
-    if (table === 'projects') {
-      (['tasks', 'resources', 'reviews'] as const).forEach(t => {
-        (db.tables[t] || []).forEach((item: any) => {
-          if (item.project_id === targetId && item.user_id === req.userId) item.project_id = null;
-        });
-      });
-    }
 
     db.tables[table] = list.filter((item: any) => !(item.id === targetId && item.user_id === req.userId));
     await saveDb();
